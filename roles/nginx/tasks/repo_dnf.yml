@@ -1,0 +1,9 @@
+---
+- name: Add dnf repository for nginx
+  ansible.builtin.yum_repository:
+    name: nginx-stable
+    description: nginx stable repo
+    baseurl: "{{ nginx_repo_url }}/centos/{{ ansible_facts['distribution_major_version'] }}/$basearch/"
+    gpgcheck: true
+    gpgkey: https://nginx.org/keys/nginx_signing.key
+    module_hotfixes: true

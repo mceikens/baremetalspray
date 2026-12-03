@@ -1,0 +1,9 @@
+---
+- name: MariaDB dnf-Repository
+  ansible.builtin.yum_repository:
+    name: mariadb
+    description: "MariaDB {{ mariadb_series }}"
+    baseurl: "{{ mariadb_dnf_baseurl }}"
+    gpgcheck: true
+    gpgkey: https://rpm.mariadb.org/RPM-GPG-KEY-MariaDB
+    module_hotfixes: true

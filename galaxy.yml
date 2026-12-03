@@ -1,0 +1,13 @@
+namespace: mceikens
+name: baremetalspray
+version: 1.0.0
+readme: README.md
+authors:
+  - Eike Drost
+description: Installing Server packages based on servers/<host>/{server,libraries}.yml definition
+license:
+  - MIT
+dependencies: {}
+build_ignore:
+  - examples
+  - "*.tar.gz"

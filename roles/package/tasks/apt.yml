@@ -1,0 +1,32 @@
+---
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+
+- name: "Check existing versions for package: {{ package_name }}"
+  ansible.builtin.command:
+    argv: [apt-cache, madison, "{{ package_name }}"]
+  register: package_madison
+  changed_when: false
+  check_mode: false
+
+- name: Select the appropriate package version
+  ansible.builtin.set_fact:
+    package_full_version: >-
+      {{ package_madison.stdout_lines
+         | map('regex_replace', '^[^|]*\|\s*([^|\s]+)\s*\|.*$', '\1')
+         | select('match', '^([0-9]+:)?' ~ (package_version | regex_escape) ~ '($|[.+~-])')
+         | list | first | default('') }}
+
+- name: Abort if the version is missing
+  ansible.builtin.assert:
+    that: package_full_version | length > 0
+    fail_msg: |
+      {{ package_name }} {{ package_version }} is not available. Available:
+      {{ package_madison.stdout }}
+
+- name: "Install package: {{ package_name }}"
+  ansible.builtin.apt:
+    name: "{{ package_name }}={{ package_full_version }}"
+    state: present
+    allow_downgrade: "{{ package_allow_downgrade }}"

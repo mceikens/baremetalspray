@@ -1,0 +1,4 @@
+collections:
+  - name: git+https://github.com/mceikens/baremetalspray.git
+    type: git
+    version: v1.0.0

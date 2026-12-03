@@ -1,0 +1,5 @@
+---
+# Für alte Patch-Versionen ggf. auf archive.mariadb.org überschreiben
+mariadb_series: "{{ library_config.version.split('.')[:2] | join('.') }}"
+mariadb_dnf_baseurl: "https://rpm.mariadb.org/{{ mariadb_series }}/rhel/{{ ansible_facts['distribution_major_version'] }}/$basearch"
+mariadb_apt_url: "https://deb.mariadb.org/{{ mariadb_series }}/{{ ansible_facts['distribution'] | lower }}"

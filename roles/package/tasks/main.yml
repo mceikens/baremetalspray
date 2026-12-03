@@ -1,0 +1,4 @@
+---
+- name: "Install of {{ package_name }}"
+  ansible.builtin.include_tasks:
+    file: "{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"

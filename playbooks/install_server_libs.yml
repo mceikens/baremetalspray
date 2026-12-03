@@ -1,0 +1,55 @@
+---
+- name: Server-Libraries installieren
+  hosts: "{{ target_hosts | default('all') }}"
+  become: true
+  gather_facts: true
+
+  vars:
+    servers_dir: "{{ inventory_dir }}/servers"
+    server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+
+  tasks:
+    - name: Load server.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/server.yml"
+        name: server_config
+
+    - name: Load libraries.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/libraries.yml"
+        name: server_libraries
+
+    - name: Check server.yml and real Server
+      ansible.builtin.assert:
+        that:
+          - server_config.package_manager in ['apt', 'dnf', 'yum']
+          - server_config.os.distribution | lower == ansible_facts['distribution'] | lower
+          - >-
+            ansible_facts['distribution_version'] == server_config.os.version | string
+            or ansible_facts['distribution_version'].startswith((server_config.os.version | string) ~ '.')
+          - (server_config.package_manager == 'apt') == (ansible_facts['os_family'] == 'Debian')
+        fail_msg: >-
+          server.yml does not match the server. Found:
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+          ({{ ansible_facts['pkg_mgr'] }})
+
+    - name: Check libs. Every lib need a version definition
+      ansible.builtin.assert:
+        that:
+          - item.value is mapping
+          - item.value.version is defined
+          - item.value.version is string
+        fail_msg: "{{ item.key }}: 'version' is missing or Definition is invalid"
+      loop: "{{ server_libraries | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Execute Ansible roles to lib
+      ansible.builtin.include_role:
+        name: "mceikens.server_libs.{{ library.key | replace('-', '_') }}"
+      vars:
+        library_config: "{{ library.value }}"
+      loop: "{{ server_libraries | dict2items }}"
+      loop_control:
+        loop_var: library
+        label: "{{ library.key }} {{ library.value.version }}"

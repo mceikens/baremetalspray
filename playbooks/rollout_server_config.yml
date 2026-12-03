@@ -1,0 +1,24 @@
+---
+- name: Rollout configurations to server
+  hosts: "{{ target_hosts | default('all') }}"
+  become: true
+  gather_facts: false
+
+  vars:
+    servers_dir: "{{ inventory_dir }}/servers"
+    server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+
+  tasks:
+    - name: Load server.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/server.yml"
+        name: server_config
+
+    - name: Load libraries.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/libraries.yml"
+        name: server_libraries
+
+    - name: Rollout configs
+      ansible.builtin.include_role:
+        name: myorg.server_libs.config

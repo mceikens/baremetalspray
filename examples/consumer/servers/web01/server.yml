@@ -1,0 +1,5 @@
+os:
+  distribution: Rocky
+  version: "10"
+package_manager: dnf
+deploy_method: tar

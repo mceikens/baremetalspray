@@ -1,0 +1,4 @@
+mariadb:
+  version: "11.8"
+  vendor_repo: true
+  allow_major_upgrade: false

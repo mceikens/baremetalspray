@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: Eike Drost
+  description: nginx
+  license: MIT
+  min_ansible_version: "2.16"
+dependencies: []

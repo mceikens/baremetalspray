@@ -1,0 +1,36 @@
+---
+- name: Identify local files under ‘data’
+  ansible.builtin.find:
+    paths: "{{ config_data_dir }}"
+    recurse: true
+    hidden: true
+    follow: true
+    file_type: file
+    get_checksum: true
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  register: config_files
+
+- name: Check the deployment method
+  ansible.builtin.assert:
+    that: config_deploy_method in ['ansible', 'tar']
+    fail_msg: "server.yml: `deploy_method` must be “ansible” or “tar”, not '{{ config_deploy_method }}'"
+
+- name: Reset change status
+  ansible.builtin.set_fact:
+    config_files_changed: false
+
+- name: Transfer files
+  ansible.builtin.include_tasks:
+    file: "deploy_{{ config_deploy_method }}.yml"
+  when: config_files.matched > 0
+
+- name: Execute commands for each library
+  ansible.builtin.include_tasks:
+    file: rollout.yml
+  loop: "{{ server_libraries | dict2items | selectattr('value.rollout_config_behavior', 'defined') | list }}"
+  loop_control:
+    loop_var: rollout
+    label: "{{ rollout.key }}"
+  when: not ansible_check_mode

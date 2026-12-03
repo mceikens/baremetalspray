@@ -1,0 +1,5 @@
+---
+config_deploy_method: "{{ server_config.deploy_method | default('ansible') }}"
+config_data_dir: "{{ server_dir }}/data"
+config_state_dir: /var/lib/baremetalspray
+config_force_rollout: false

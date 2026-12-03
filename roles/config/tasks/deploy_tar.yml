@@ -1,0 +1,132 @@
+---
+- name: Note on Check Mode
+  ansible.builtin.debug:
+    msg: "Check mode: the tar deployment is skipped."
+  when: ansible_check_mode
+
+- name: Deployment via a tar archive
+  when: not ansible_check_mode
+  block:
+    - name: Search for Vault-encrypted files
+      ansible.builtin.find:
+        paths: "{{ config_data_dir }}"
+        recurse: true
+        hidden: true
+        follow: true
+        contains: '^\$ANSIBLE_VAULT;'
+      delegate_to: localhost
+      become: false
+      register: config_vault_files
+
+    - name: Reject encrypted files
+      ansible.builtin.assert:
+        that: config_vault_files.matched == 0
+        fail_msg: "The “deploy_method tar” does not support Ansible Vault; please use 'ansible'"
+
+    - name: Create a local working directory
+      ansible.builtin.tempfile:
+        state: directory
+      delegate_to: localhost
+      become: false
+      register: config_local_tmp
+      changed_when: false
+
+    - name: Identify files
+      ansible.builtin.command:
+        argv: [find, -L, ., -type, f]
+        chdir: "{{ config_data_dir }}"
+      delegate_to: localhost
+      become: false
+      register: config_tar_list
+      changed_when: false
+
+    - name: Write file list
+      ansible.builtin.copy:
+        dest: "{{ config_local_tmp.path }}/files.txt"
+        content: "{{ config_tar_list.stdout }}\n"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Create a local archive
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czhf
+          - "{{ config_local_tmp.path }}/data.tar.gz"
+          - -C
+          - "{{ config_data_dir }}"
+          - -T
+          - "{{ config_local_tmp.path }}/files.txt"
+      environment:
+        COPYFILE_DISABLE: "1"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Create a temporary directory on the server
+      ansible.builtin.tempfile:
+        state: directory
+      register: config_remote_tmp
+      changed_when: false
+
+    - name: Transfer archive
+      ansible.builtin.copy:
+        src: "{{ config_local_tmp.path }}/data.tar.gz"
+        dest: "{{ config_remote_tmp.path }}/data.tar.gz"
+        mode: "0600"
+      changed_when: false
+
+    - name: Import modified files from the archive
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - |
+            set -euo pipefail
+            work="$1"
+            mkdir "$work/files"
+            tar -xzf "$work/data.tar.gz" -C "$work/files" --no-same-owner
+            cd "$work/files"
+            find . -type f -print0 | while IFS= read -r -d '' file; do
+              target="/${file#./}"
+              if [ -f "$target" ] && cmp -s "$file" "$target"; then
+                continue
+              fi
+              mkdir -p "$(dirname "$target")"
+              new="$target.server_libs_new"
+              if [ -f "$target" ]; then
+                cp --preserve=all "$target" "$new"
+                cat "$file" > "$new"
+              else
+                cp "$file" "$new"
+              fi
+              mv -f "$new" "$target"
+              echo "changed: $target"
+            done
+          - deploy
+          - "{{ config_remote_tmp.path }}"
+      register: config_tar_apply
+      changed_when: config_tar_apply.stdout | length > 0
+
+    - name: Note change status
+      ansible.builtin.set_fact:
+        config_files_changed: "{{ config_tar_apply is changed }}"
+
+  always:
+    - name: Delete the temporary directory on the server
+      ansible.builtin.file:
+        path: "{{ config_remote_tmp.path }}"
+        state: absent
+      when: config_remote_tmp.path is defined
+      changed_when: false
+
+    - name: Remove local working directory
+      ansible.builtin.file:
+        path: "{{ config_local_tmp.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: config_local_tmp.path is defined
+      changed_when: false

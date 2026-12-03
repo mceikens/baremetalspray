@@ -1,0 +1,7 @@
+nginx:
+  version: "1.30"
+  vendor_repo: true
+  rollout_config_behavior:
+    - nginx -t
+    - service nginx reload
+  allow_major_upgrade: true

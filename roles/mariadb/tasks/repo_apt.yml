@@ -1,0 +1,15 @@
+---
+- name: Check requirements for deb822_repository
+  ansible.builtin.apt:
+    name: [python3-debian, ca-certificates, gnupg]
+    state: present
+    update_cache: true
+
+- name: MariaDB apt-Repository
+  ansible.builtin.deb822_repository:
+    name: mariadb
+    types: [deb]
+    uris: "{{ mariadb_apt_url }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [main]
+    signed_by: https://mariadb.org/mariadb_release_signing_key.pgp
