@@ -1,7 +1,7 @@
 ---
 galaxy_info:
-  author: Eike Drost
-  description: Transfer configurations from servers/<host>/data to server and execute commands based on rollout_config_behavior
+  author: "MCEikens - Eike Drost <dialog@mceikens.de>"
+  description: Transfers servers/<host>/data and runs rollout_config_behavior
   license: MIT
   min_ansible_version: "2.16"
 dependencies: []

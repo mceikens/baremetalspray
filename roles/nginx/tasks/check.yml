@@ -1,0 +1,8 @@
+---
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    package_names: "{{ nginx_package_names }}"
+    package_major_parts: "{{ nginx_major_parts }}"

@@ -1,8 +1,7 @@
 ---
-# 1.2.3 -> name-1.2.3-*  |  1.2 -> name-1.2.*
-- name: "Install package over dnf: {{ package_name }}"
+- name: "Install package with dnf: {{ package_name }}"
   ansible.builtin.dnf:
     name: "{{ package_name }}-{{ package_version }}{{ '-*' if package_version.split('.') | length >= 3 else '.*' }}"
     state: present
     update_cache: true
-    allow_downgrade: "{{ package_allow_downgrade }}"
+    allow_downgrade: "{{ package_downgrade | bool }}"

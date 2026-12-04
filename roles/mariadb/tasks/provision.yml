@@ -1,0 +1,6 @@
+---
+- name: Provision databases, users and permissions
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.provision
+  vars:
+    provision_engine: mariadb

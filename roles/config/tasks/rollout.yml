@@ -1,5 +1,5 @@
 ---
-- name: Calculate current status
+- name: Calculate current state
   ansible.builtin.set_fact:
     config_stamp: "{{ config_stamp_source | to_json | hash('sha256') }}"
   vars:
@@ -9,38 +9,38 @@
         set _ = result.append(f.path | relpath(config_data_dir) ~ ':' ~ f.checksum) %}{% endfor %}{{ result | join(',') }}
       - "{{ rollout.value }}"
 
-- name: Check the last successful status
+- name: Check last successful state
   ansible.builtin.stat:
     path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
     get_checksum: true
     checksum_algorithm: sha256
   register: config_stamp_file
 
-- name: Carry out the rollout
+- name: Execute rollout
   when: >-
     config_force_rollout | bool
     or config_files_changed | bool
     or config_stamp_file.stat.checksum | default('') != (config_stamp ~ '\n') | hash('sha256')
   block:
-    - name: Remove old stamps
+    - name: Remove old stamp
       ansible.builtin.file:
         path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
         state: absent
 
-    - name: Execute commands one after the other
+    - name: Run commands one after another
       ansible.builtin.include_tasks:
         file: command.yml
       loop: "{{ rollout.value.rollout_config_behavior }}"
       loop_control:
         loop_var: rollout_command
 
-    - name: Create a directory for stamps
+    - name: Create stamp directory
       ansible.builtin.file:
         path: "{{ config_state_dir }}"
         state: directory
         mode: "0755"
 
-    - name: Save successful stand
+    - name: Save successful state
       ansible.builtin.copy:
         dest: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
         content: "{{ config_stamp }}\n"

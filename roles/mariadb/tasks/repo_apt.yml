@@ -1,11 +1,11 @@
 ---
-- name: Check requirements for deb822_repository
+- name: Prerequisites for deb822_repository
   ansible.builtin.apt:
     name: [python3-debian, ca-certificates, gnupg]
     state: present
     update_cache: true
 
-- name: MariaDB apt-Repository
+- name: Set up MariaDB apt repository
   ansible.builtin.deb822_repository:
     name: mariadb
     types: [deb]

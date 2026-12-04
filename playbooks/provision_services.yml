@@ -1,0 +1,44 @@
+---
+- name: Provision services
+  hosts: "{{ target_hosts | default('all') }}"
+  become: true
+  gather_facts: false
+
+  vars:
+    servers_dir: "{{ inventory_dir }}/servers"
+    server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+    provision_roles:
+      mysql: mariadb
+      mariadb: mariadb
+      postgre: postgresql
+      postgres: postgresql
+      postgresql: postgresql
+
+  tasks:
+    - name: Find provisioning files
+      ansible.builtin.find:
+        paths: "{{ server_dir }}/provisioning"
+        patterns: ["*.yml", "*.yaml"]
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      register: provision_files
+
+    - name: Validate file names
+      ansible.builtin.assert:
+        that:
+          - services | difference(provision_roles.keys()) | length == 0
+          - targets | length == targets | unique | length
+        fail_msg: "Unknown service or two files for the same system: {{ services | join(', ') }}"
+      vars:
+        services: "{{ provision_files.files | map(attribute='path') | map('basename') | map('splitext') | map('first') | list }}"
+        targets: "{{ services | map('extract', provision_roles) | list }}"
+      when: provision_files.matched > 0
+
+    - name: Run provisioning per service
+      ansible.builtin.include_role:
+        name: "mceikens.baremetalspray.{{ provision_roles[provision_file | basename | splitext | first] }}"
+        tasks_from: provision
+      loop: "{{ provision_files.files | map(attribute='path') | sort }}"
+      loop_control:
+        loop_var: provision_file

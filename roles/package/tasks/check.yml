@@ -1,0 +1,51 @@
+---
+- name: Gather installed packages
+  ansible.builtin.package_facts:
+
+- name: Determine installed version
+  ansible.builtin.set_fact:
+    package_installed: >-
+      {% set found = package_names | select('in', ansible_facts.packages) | list %}{{
+      (ansible_facts.packages[found[0]][0].version | regex_replace('^[0-9]+:', '')) if found else '' }}
+
+- name: Determine difference
+  ansible.builtin.set_fact:
+    package_update_needed: "{{ package_installed is not match((library_config.version | regex_escape) ~ '($|[.+~-])') }}"
+
+- name: Show versions
+  ansible.builtin.debug:
+    msg: >-
+      {{ lib_name }}: installed {{ package_installed or '-' }}, wanted {{ library_config.version }}
+      -> {{ 'differs' if package_update_needed | bool else 'up to date' }}
+
+- name: Check approvals from libraries.yml
+  when:
+    - package_update_needed | bool
+    - package_installed | length > 0
+  vars:
+    parts: "{{ library_config.major_version_parts | default(package_major_parts) | int }}"
+    wanted: "{{ library_config.version.split('.') }}"
+    current: "{{ package_installed | regex_replace('[+~-].*$', '') }}"
+  block:
+    - name: Guard major version change
+      ansible.builtin.assert:
+        that: >-
+          library_config.allow_major_upgrade | default(false) | bool
+          or current.split('.')[:parts | int] == wanted[:parts | int]
+        fail_msg: >-
+          {{ lib_name }} {{ package_installed }} -> {{ library_config.version }} changes the major version.
+          Blocked, to allow it set "allow_major_upgrade: true" in libraries.yml
+
+    - name: Guard downgrade
+      ansible.builtin.assert:
+        that: >-
+          library_config.allow_downgrade | default(downgrade_default | default(false)) | bool
+          or not (current.split('.')[:wanted | length] | join('.')) is version(library_config.version, '>')
+        fail_msg: >-
+          {{ lib_name }} {{ package_installed }} -> {{ library_config.version }} is a downgrade.
+          Blocked, to allow it set "allow_downgrade: true" in libraries.yml
+
+- name: Mark library as outdated
+  ansible.builtin.set_fact:
+    outdated_libs: "{{ outdated_libs | default([]) + [lib_name] }}"
+  when: package_update_needed | bool

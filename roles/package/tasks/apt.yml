@@ -3,14 +3,14 @@
   ansible.builtin.apt:
     update_cache: true
 
-- name: "Check existing versions for package: {{ package_name }}"
+- name: "Determine available versions for {{ package_name }}"
   ansible.builtin.command:
     argv: [apt-cache, madison, "{{ package_name }}"]
   register: package_madison
   changed_when: false
   check_mode: false
 
-- name: Select the appropriate package version
+- name: Select matching package version
   ansible.builtin.set_fact:
     package_full_version: >-
       {{ package_madison.stdout_lines
@@ -29,4 +29,4 @@
   ansible.builtin.apt:
     name: "{{ package_name }}={{ package_full_version }}"
     state: present
-    allow_downgrade: "{{ package_allow_downgrade }}"
+    allow_downgrade: "{{ package_downgrade | bool }}"

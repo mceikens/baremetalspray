@@ -1,5 +1,5 @@
 ---
-- name: "Execute: {{ rollout_command }}"
+- name: "Run command: {{ rollout_command }}"
   ansible.builtin.shell:
     cmd: "{{ rollout_command }}"
   changed_when: true

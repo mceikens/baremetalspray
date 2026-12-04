@@ -1,5 +1,5 @@
 ---
-- name: Rollout configurations to server
+- name: Roll out server configuration
   hosts: "{{ target_hosts | default('all') }}"
   become: true
   gather_facts: false
@@ -19,6 +19,6 @@
         file: "{{ server_dir }}/libraries.yml"
         name: server_libraries
 
-    - name: Rollout configs
+    - name: Roll out configuration
       ansible.builtin.include_role:
-        name: myorg.server_libs.config
+        name: mceikens.baremetalspray.config

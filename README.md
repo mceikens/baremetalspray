@@ -1,299 +1,177 @@
 # BareMetalSpray
 
-BareMetalSpray is inspired by [Kubespray](https://github.com/kubernetes-sigs/kubespray). It provides a simple and consistent way to manage traditional Linux servers using Ansible.
+Collection `mceikens.baremetalspray`, repository https://github.com/mceikens/baremetalspray.git
 
-With BareMetalSpray, you can install and manage server packages and libraries based on declarative host-specific definitions. Configuration management is also supported. Configuration files can be transferred either directly using Ansible or through traditional TAR archives.
+Ansible collection to install, update, configure and provision servers.
 
-Each library can define its own behaviour, including configuration deployment, validation tests, and service reload or restart actions.
+| Playbook | Purpose |
+|---|---|
+| `install_server_libs` | install the packages from `libraries.yml` |
+| `update_server_libs` | bring installed packages to the versions in `libraries.yml` |
+| `rollout_server_config` | transfer `data/` and run `rollout_config_behavior` |
+| `provision_services` | databases, users and permissions from `provisioning/` |
 
-The goal of this project is to provide an easy-to-use solution for managing traditional Linux servers according to GitOps principles. Server configurations and installed libraries are defined in version-controlled files, making infrastructure changes reproducible and easy to maintain.
+(Playbook names in collections must not contain hyphens.)
 
-## Table of Contents
+## Include it in your repository
 
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Repository Structure](#repository-structure)
-- [Server Configuration](#server-configuration)
-- [Library Configuration](#library-configuration)
-- [Package Version Management](#package-version-management)
-- [Host Selection](#host-selection)
-- [Configuration Directory](#configuration-directory)
-- [Adding a New Library](#adding-a-new-library)
-- [Versioning and Releases](#versioning-and-releases)
-
-## Features
-
-- Declarative server configuration
-- Host-specific package and library management
-- Support for Rocky Linux, Debian, and Ubuntu
-- Support for DNF, APT, and YUM package managers
-- Package version management
-- Optional vendor repositories
-- Configuration file deployment
-- Support for TAR-based configuration transfers
-- Library-specific test and reload actions
-- Selective host execution
-- GitOps-oriented infrastructure management
-
-## Requirements
-
-- Ansible
-- Ansible Core compatible with the modules and distributions used by the collection
-- SSH access to the target servers
-- Appropriate privileges on the target servers (usually root or sudo access)
-
-## Installation
-
-To use BareMetalSpray in your own Ansible repository, create a `requirements.yml` file with the following content:
+`requirements.yml`:
 
 ```yaml
 collections:
-  - name: mceikens.baremetalspray
-    source: https://github.com/mceikens/baremetalspray.git
+  - name: git+https://github.com/mceikens/baremetalspray.git
     type: git
     version: v1.0.0
 ```
 
-Install the collection using Ansible Galaxy:
-
 ```bash
 ansible-galaxy collection install -r requirements.yml
-```
-
-You can also install a specific version manually:
-
-```bash
-ansible-galaxy collection install git+https://github.com/mceikens/baremetalspray.git,v1.0.0
-```
-
-## Usage
-
-After installing the collection, you can execute the included playbooks directly.
-
-For example:
-
-```bash
 ansible-playbook -i inventory.yml mceikens.baremetalspray.install_server_libs
 ```
 
-Alternatively, you can include the playbook in your own playbooks:
+Or from your own playbook:
 
 ```yaml
----
-- name: Install server libraries
-  ansible.builtin.import_playbook: mceikens.baremetalspray.install_server_libs
+- ansible.builtin.import_playbook: mceikens.baremetalspray.install_server_libs
 ```
 
-This allows you to integrate BareMetalSpray into your existing Ansible workflows.
+## Layout of your repository
 
-## Repository Structure
-
-Your own Ansible repository should have the following structure:
-
-```text
+```
 inventory.yml
 requirements.yml
 servers/
-  <hostname-as-defined-in-inventory>/
+  <hostname as in the inventory>/
     server.yml
     libraries.yml
+    data/
+    provisioning/
 ```
 
-Each server has its own directory containing its operating system configuration and the libraries that should be installed.
+If `servers/` is not next to the inventory: `-e servers_dir=/path/to/servers`.
+Select hosts with `--limit web01` or `-e target_hosts=orgaKey`.
 
-Example:
-
-```text
-inventory.yml
-requirements.yml
-servers/
-  web01/
-    server.yml
-    libraries.yml
-  db01/
-    server.yml
-    libraries.yml
-```
-
-## Server Configuration
-
-The `server.yml` file defines the operating system and package manager used by the target server.
-
-Example:
+## server.yml
 
 ```yaml
 os:
-  distribution: Rocky   # Rocky | Debian | Ubuntu
+  distribution: Rocky
   version: "10"
-
-package_manager: dnf    # dnf | apt | yum
+package_manager: dnf
+deploy_method: ansible
 ```
 
-Supported distributions:
+Values: `distribution` is `Rocky`, `Debian` or `Ubuntu`; `package_manager` is `dnf`, `apt` or `yum`
+(`yum` uses the dnf tasks); `deploy_method` is `ansible` (default) or `tar`.
 
-| Distribution | Package Manager |
-|---|---|
-| Rocky Linux | DNF |
-| Debian | APT |
-| Ubuntu | APT |
+CentOS 7 / plain yum is no longer supported by current Ansible.
 
-YUM is also accepted as a package manager. Its tasks use the DNF implementation.
-
-## Library Configuration
-
-The `libraries.yml` file defines which libraries and packages should be installed on a specific server.
-
-Example:
+## libraries.yml
 
 ```yaml
 nginx:
   version: "1.30"
   vendor_repo: true
-
+  rollout_config_behavior:
+    - nginx -t
+    - service nginx reload
 mariadb:
   version: "11.8"
 ```
 
-Each library can define its desired version and additional configuration options.
+| Key | Default | Effect |
+|---|---|---|
+| `version` | required | target version, as a string |
+| `vendor_repo` | `false` | use the vendor repository instead of the distribution repository |
+| `allow_major_upgrade` | `false` | allow a major version change (up or down) |
+| `allow_downgrade` | update: `true`, install: `false` | allow downgrades |
+| `major_version_parts` | MariaDB 2, nginx 1 | version parts that form the major version |
+| `rollout_config_behavior` | none | commands run after the configuration rollout |
 
-The library-specific roles handle the actual installation and configuration.
+- `"1.30"` matches any installed 1.30.x. Specify `"1.30.1"` for an exact patch.
+- Distribution repositories usually offer only one version. Use `vendor_repo: true` for others.
+- No backup and no `mariadb-upgrade` is performed. Downgrading MariaDB data is not safe without a backup.
 
-## Package Version Management
-
-BareMetalSpray supports both minor-version and exact-patch-version specifications.
-
-Examples:
-
-- `"1.30"` installs the latest available version within the 1.30.x release series.
-- `"1.30.1"` requests exactly version 1.30.1.
-
-The actual behaviour depends on the available package repositories and the implementation of the respective library role.
-
-### Vendor Repositories
-
-Distribution repositories often provide only a limited selection of package versions.
-
-To use the official vendor repository instead, set:
-
-```yaml
-nginx:
-  version: "1.30"
-  vendor_repo: true
-```
-
-This allows the library role to configure and use the vendor-provided package repository.
-
-### Downgrades
-
-Package downgrades can be explicitly enabled using:
+## Update libraries
 
 ```bash
-ansible-playbook -i inventory.yml mceikens.baremetalspray.install_server_libs \
-  -e package_allow_downgrade=true
+ansible-playbook -i inventory.yml mceikens.baremetalspray.update_server_libs --limit web01
+ansible-playbook -i inventory.yml mceikens.baremetalspray.update_server_libs -e libs=nginx
 ```
 
-**Important:** Downgrading database software, especially MariaDB, can cause data compatibility issues. Always create a backup before performing a downgrade. MariaDB data directories are not necessarily compatible with older versions.
+- Compares the installed version of each library with `libraries.yml` and installs on difference.
+- Servers are processed one by one and the run stops at the first error. In parallel: `-e update_serial=5`.
+- No explicit restart and no configuration rollout.
 
-### Legacy Systems
+## Roll out configuration
 
-CentOS 7 and systems relying exclusively on legacy YUM implementations are not supported by current Ansible versions.
-
-## Host Selection
-
-BareMetalSpray supports selective execution.
-
-You can use Ansible's built-in `--limit` option to restrict execution to specific hosts:
+Everything under `servers/<host>/data/` is transferred relative to `/`:
+`data/etc/nginx/nginx.conf` -> `/etc/nginx/nginx.conf`. Packages must already be installed.
 
 ```bash
-ansible-playbook -i inventory.yml \
-  mceikens.baremetalspray.install_server_libs \
-  --limit web01
+ansible-playbook -i inventory.yml mceikens.baremetalspray.rollout_server_config
 ```
 
-Alternatively, you can use the `target_hosts` variable to select hosts based on their organization key:
+- Files are copied first, then the commands run in order. The first failure aborts the host.
+- Commands run if a file under `data` changed, the library entry changed or the last run failed.
+  Force with `-e config_force_rollout=true`.
+- No rollback: if e.g. `nginx -t` fails, the new files are already on the server.
+- Existing files keep owner and mode, new files belong to root. Nothing is deleted on the server.
+- No commands run in check mode.
+
+### Deploy method (server.yml)
+
+- `ansible`: transfers each file with the copy module. Decrypts ansible-vault files.
+- `tar`: packs `data/` locally, transfers it once and replaces only changed files. Faster with many files.
+  New files take the local mode (minus umask). Needs `tar` locally and `tar` and `bash` on the server.
+  Does not support vault files and transfers nothing in check mode.
+
+## Provision services
+
+> **Warning:** The file is the source of truth. By default, databases (including their data) and users
+> that are not listed are **deleted**. Create a backup and review with `--check` first.
 
 ```bash
-ansible-playbook -i inventory.yml \
-  mceikens.baremetalspray.install_server_libs \
-  -e target_hosts=orgaKey
+ansible-playbook -i inventory.yml mceikens.baremetalspray.provision_services --limit db01 --check
+ansible-playbook -i inventory.yml mceikens.baremetalspray.provision_services --limit db01
 ```
 
-The exact selection behaviour depends on the inventory and the implementation of the BareMetalSpray playbooks.
+Files in `servers/<host>/provisioning/` (`.yml` or `.yaml`): `mysql` / `mariadb` (MariaDB) and
+`postgre` / `postgres` / `postgresql` (PostgreSQL).
+Example: `examples/consumer/servers/db01/provisioning/mysql.yml`.
 
-## Configuration Directory
+- `databases`, `users` and `permissions` are required (empty: `{}`).
+- Password: exactly one of `stringData`, `base64Data`, `environmentData`. `secret_store_ref` is not
+  implemented yet. `environmentData` is read on the Ansible controller. Base64 is not encryption;
+  protect secrets with ansible-vault.
+- All privileges: `"*"` (quoted, otherwise it is invalid YAML).
+- Admin password: user `root` (PostgreSQL also accepts `postgres`). The admin is never deleted.
+- Always protected: system databases, `root`, `mariadb.sys`, `mysql`, `debian-sys-maint`, `postgres`, `pg_*`.
+- MariaDB: optional `host` per user, default `localhost`. Oracle MySQL is not supported.
+- PostgreSQL 13+ (not installed by this collection): table privileges only in schema `public`; default
+  privileges apply to tables created by `postgres`; `DROP` cannot be granted (tied to ownership).
+  PUBLIC loses its privileges on managed databases. `charset`/`collation` only apply on creation.
 
-By default, BareMetalSpray expects the `servers/` directory to be located next to your inventory file.
+### behavior (optional, per provisioning file)
 
-If your configuration directory is located elsewhere, you can specify a custom path using the `servers_dir` variable:
+| Key | Default | Effect |
+|---|---|---|
+| `remove_databases` | `true` | delete databases that are not listed |
+| `remove_users` | `true` | delete users that are not listed |
+| `revoke_permissions` | `true` | revoke surplus privileges; `false`: only add (PostgreSQL: PUBLIC, elevated attributes and memberships also stay) |
+| `update_passwords` | `true` | update passwords of existing users including the admin; `false`: set on creation only |
+| `protected_databases` | `[]` | never deleted |
+| `protected_users` | `[]` | never deleted |
 
-```bash
-ansible-playbook -i inventory.yml \
-  mceikens.baremetalspray.install_server_libs \
-  -e servers_dir=/path/to/servers
-```
+## Structure and extending
 
-## Adding a New Library
+- `roles/<library>`: `tasks/main.yml` (install), `tasks/check.yml` (version check), `tasks/update.yml`
+  (update process), `defaults/main.yml` (`<name>_package_names`, `<name>_major_parts`).
+  Use `roles/nginx` as a template; hyphens in the key become `_`.
+- `roles/<service>/tasks/provision.yml`: provisioning process; shared logic in `roles/provision` and
+  `plugins/modules/db_provision.py`.
+- After changes, raise the version in `galaxy.yml` and create a git tag.
 
-New libraries can be integrated by creating a dedicated role.
+State files on the server are stored in `/var/lib/baremetalspray`.
 
-1. Create a new role directory:
-
-   ```text
-   roles/<library_name>/
-   ```
-
-2. Create the main task file:
-
-   ```text
-   roles/<library_name>/tasks/main.yml
-   ```
-
-3. Implement the installation and configuration logic.
-
-   Use the existing package role:
-
-   ```yaml
-   - name: Install package
-     ansible.builtin.include_role:
-       name: mceikens.baremetalspray.package
-     vars:
-       package_name: nginx
-       package_version: "1.30"
-   ```
-
-   Refer to the existing `roles/nginx` implementation as a template.
-
-4. Add the new library to the appropriate library configuration.
-
-   For example:
-
-   ```yaml
-   nginx:
-     version: "1.30"
-   ```
-
-5. Implement any library-specific configuration deployment, validation, and reload actions required.
-
-6. Increase the collection version in `galaxy.yml` and create a corresponding Git tag.
-
-## Versioning and Releases
-
-BareMetalSpray follows versioned releases.
-
-When making changes:
-
-1. Update the version in `galaxy.yml`.
-2. Commit the changes.
-3. Create a Git tag matching the collection version (for example, `v1.0.1`).
-4. Update the version in your consuming repository's `requirements.yml` when you want to use the new release.
-
-Example:
-
-```bash
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-This ensures that consuming repositories can install a specific, reproducible version of BareMetalSpray.
+Author: MCEikens - Eike Drost <dialog@mceikens.de>

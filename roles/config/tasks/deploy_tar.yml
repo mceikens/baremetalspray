@@ -1,13 +1,13 @@
 ---
-- name: Note on Check Mode
+- name: Note about check mode
   ansible.builtin.debug:
-    msg: "Check mode: the tar deployment is skipped."
+    msg: Check mode, skipping the tar deployment.
   when: ansible_check_mode
 
-- name: Deployment via a tar archive
+- name: Deployment via tar archive
   when: not ansible_check_mode
   block:
-    - name: Search for Vault-encrypted files
+    - name: Search for vault-encrypted files
       ansible.builtin.find:
         paths: "{{ config_data_dir }}"
         recurse: true
@@ -21,17 +21,18 @@
     - name: Reject encrypted files
       ansible.builtin.assert:
         that: config_vault_files.matched == 0
-        fail_msg: "The “deploy_method tar” does not support Ansible Vault; please use 'ansible'"
+        fail_msg: "deploy_method tar does not support ansible-vault, please use 'ansible'"
 
-    - name: Create a local working directory
+    - name: Create local working directory
       ansible.builtin.tempfile:
         state: directory
+        prefix: baremetalspray.
       delegate_to: localhost
       become: false
       register: config_local_tmp
       changed_when: false
 
-    - name: Identify files
+    - name: Collect files
       ansible.builtin.command:
         argv: [find, -L, ., -type, f]
         chdir: "{{ config_data_dir }}"
@@ -49,7 +50,7 @@
       become: false
       changed_when: false
 
-    - name: Create a local archive
+    - name: Create archive locally
       ansible.builtin.command:
         argv:
           - tar
@@ -65,9 +66,10 @@
       become: false
       changed_when: false
 
-    - name: Create a temporary directory on the server
+    - name: Create temporary directory on the server
       ansible.builtin.tempfile:
         state: directory
+        prefix: baremetalspray.
       register: config_remote_tmp
       changed_when: false
 
@@ -78,7 +80,7 @@
         mode: "0600"
       changed_when: false
 
-    - name: Import modified files from the archive
+    - name: Apply changed files from the archive
       ansible.builtin.command:
         argv:
           - /bin/bash
@@ -95,7 +97,7 @@
                 continue
               fi
               mkdir -p "$(dirname "$target")"
-              new="$target.server_libs_new"
+              new="$target.baremetalspray_new"
               if [ -f "$target" ]; then
                 cp --preserve=all "$target" "$new"
                 cat "$file" > "$new"
@@ -110,12 +112,12 @@
       register: config_tar_apply
       changed_when: config_tar_apply.stdout | length > 0
 
-    - name: Note change status
+    - name: Remember change status
       ansible.builtin.set_fact:
         config_files_changed: "{{ config_tar_apply is changed }}"
 
   always:
-    - name: Delete the temporary directory on the server
+    - name: Remove temporary directory on the server
       ansible.builtin.file:
         path: "{{ config_remote_tmp.path }}"
         state: absent

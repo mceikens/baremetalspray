@@ -1,0 +1,33 @@
+---
+- name: Load configuration
+  ansible.builtin.include_vars:
+    file: "{{ provision_file }}"
+    name: provision_config
+  no_log: true
+
+- name: Read environment variables on the Ansible controller
+  ansible.builtin.set_fact:
+    provision_env: >-
+      {% set result = {} %}{% for user in (provision_config.users | default({}, true)).values() %}{%
+      set name = ((user | default({}, true)).password | default({}, true)).environmentData | default('') %}{%
+      if name %}{% set _ = result.update({name: lookup('ansible.builtin.env', name)}) %}{% endif %}{%
+      endfor %}{{ result }}
+  no_log: true
+
+- name: Reconcile databases, users and permissions
+  mceikens.baremetalspray.db_provision:
+    engine: "{{ provision_engine }}"
+    config: "{{ provision_config }}"
+    env_values: "{{ provision_env }}"
+  register: provision_result
+  ignore_errors: true
+  no_log: true
+
+- name: Show changes
+  ansible.builtin.debug:
+    msg: "{{ provision_result.actions | default([]) }}"
+
+- name: Abort on error
+  ansible.builtin.fail:
+    msg: "{{ provision_file | basename }}: {{ provision_result.msg | default('Module failed') }}"
+  when: provision_result is failed

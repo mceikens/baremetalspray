@@ -1,10 +1,10 @@
 ---
-- name: Transferring files using the copy module
+- name: Transfer files with the copy module
   ansible.builtin.copy:
     src: "{{ config_data_dir }}/"
     dest: /
   register: config_copy
 
-- name: Note change status
+- name: Remember change status
   ansible.builtin.set_fact:
     config_files_changed: "{{ config_copy is changed }}"

@@ -1,11 +1,11 @@
 ---
-- name: Check requirements for deb822_repository
+- name: Prerequisites for deb822_repository
   ansible.builtin.apt:
     name: [python3-debian, ca-certificates, gnupg]
     state: present
     update_cache: true
 
-- name: Add apt repository for nginx
+- name: Set up nginx repository (apt)
   ansible.builtin.deb822_repository:
     name: nginx
     types: [deb]
@@ -14,7 +14,7 @@
     components: [nginx]
     signed_by: https://nginx.org/keys/nginx_signing.key
 
-- name: Prefer packages from nginx.org over distribution packages
+- name: Prefer nginx.org packages over distribution packages
   ansible.builtin.copy:
     dest: /etc/apt/preferences.d/99nginx
     mode: "0644"

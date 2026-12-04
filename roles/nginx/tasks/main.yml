@@ -1,17 +1,18 @@
 ---
-- name: Add official NGINX repository
+- name: Set up the official nginx repository
   ansible.builtin.include_tasks:
     file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
   when: library_config.vendor_repo | default(false) | bool
 
-- name: Install NGINX
+- name: Install nginx package
   ansible.builtin.include_role:
-    name: myorg.server_libs.package
+    name: mceikens.baremetalspray.package
   vars:
     package_name: nginx
     package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
 
-- name: Starting and activate NGINX
+- name: Start and enable nginx service
   ansible.builtin.service:
     name: nginx
     state: started

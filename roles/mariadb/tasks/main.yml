@@ -1,21 +1,21 @@
 ---
-- name: Add official MariaDB repository
+- name: Set up the official MariaDB repository
   ansible.builtin.include_tasks:
     file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
   when: library_config.vendor_repo | default(false) | bool
 
 - name: Install MariaDB
   ansible.builtin.include_role:
-    name: myorg.server_libs.package
+    name: mceikens.baremetalspray.package
   vars:
-    # Das RPM aus dem MariaDB-Repository heißt "MariaDB-server"
     package_name: >-
       {{ 'MariaDB-server'
          if server_config.package_manager != 'apt' and library_config.vendor_repo | default(false) | bool
          else 'mariadb-server' }}
     package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
 
-- name: Starting and activate MariaDB
+- name: Start and enable MariaDB
   ansible.builtin.service:
     name: mariadb
     state: started

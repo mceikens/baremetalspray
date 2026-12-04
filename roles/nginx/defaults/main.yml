@@ -1,2 +1,4 @@
 ---
 nginx_repo_url: https://nginx.org/packages
+nginx_package_names: [nginx]
+nginx_major_parts: 1

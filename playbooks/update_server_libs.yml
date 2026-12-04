@@ -1,0 +1,67 @@
+---
+- name: Update server libraries
+  hosts: "{{ target_hosts | default('all') }}"
+  become: true
+  gather_facts: true
+  serial: "{{ update_serial | default(1) }}"
+  any_errors_fatal: true
+
+  vars:
+    servers_dir: "{{ inventory_dir }}/servers"
+    server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+    selected_libs: >-
+      {{ ((libs.split(',') if libs is string else libs) | map('trim') | select | unique | list)
+         if libs is defined else (server_libraries.keys() | list) }}
+
+  tasks:
+    - name: Load server.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/server.yml"
+        name: server_config
+
+    - name: Load libraries.yml
+      ansible.builtin.include_vars:
+        file: "{{ server_dir }}/libraries.yml"
+        name: server_libraries
+
+    - name: Verify server.yml against the actual server
+      ansible.builtin.assert:
+        that:
+          - server_config.package_manager in ['apt', 'dnf', 'yum']
+          - server_config.os.distribution | lower == ansible_facts['distribution'] | lower
+          - >-
+            ansible_facts['distribution_version'] == server_config.os.version | string
+            or ansible_facts['distribution_version'].startswith((server_config.os.version | string) ~ '.')
+          - (server_config.package_manager == 'apt') == (ansible_facts['os_family'] == 'Debian')
+        fail_msg: "server.yml does not match the server"
+
+    - name: Report undefined libraries
+      ansible.builtin.debug:
+        msg: "Not in libraries.yml, skipping: {{ selected_libs | difference(server_libraries.keys()) | join(', ') }}"
+      when: selected_libs | difference(server_libraries.keys()) | length > 0
+
+    - name: Reset list of outdated libraries
+      ansible.builtin.set_fact:
+        outdated_libs: []
+
+    - name: Check version and approvals per library
+      ansible.builtin.include_role:
+        name: "mceikens.baremetalspray.{{ lib_name | replace('-', '_') }}"
+        tasks_from: check
+      vars:
+        library_config: "{{ server_libraries[lib_name] }}"
+        downgrade_default: true
+      loop: "{{ selected_libs | intersect(server_libraries.keys()) }}"
+      loop_control:
+        loop_var: lib_name
+
+    - name: Run update process for outdated libraries
+      ansible.builtin.include_role:
+        name: "mceikens.baremetalspray.{{ lib_name | replace('-', '_') }}"
+        tasks_from: update
+      vars:
+        library_config: "{{ server_libraries[lib_name] }}"
+        downgrade_default: true
+      loop: "{{ outdated_libs }}"
+      loop_control:
+        loop_var: lib_name

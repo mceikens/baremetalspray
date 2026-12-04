@@ -4,4 +4,3 @@ nginx:
   rollout_config_behavior:
     - nginx -t
     - service nginx reload
-  allow_major_upgrade: true

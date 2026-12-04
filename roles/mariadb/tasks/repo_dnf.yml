@@ -1,5 +1,5 @@
 ---
-- name: MariaDB dnf-Repository
+- name: Set up MariaDB dnf repository
   ansible.builtin.yum_repository:
     name: mariadb
     description: "MariaDB {{ mariadb_series }}"

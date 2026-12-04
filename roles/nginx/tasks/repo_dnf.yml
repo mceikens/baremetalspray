@@ -1,5 +1,5 @@
 ---
-- name: Add dnf repository for nginx
+- name: Set up nginx repository (dnf)
   ansible.builtin.yum_repository:
     name: nginx-stable
     description: nginx stable repo
