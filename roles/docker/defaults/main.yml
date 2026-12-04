@@ -8,5 +8,10 @@ docker_package_names:
   - docker-buildx-plugin
   - docker-compose-plugin
 
+docker_versioned_packages:
+  - docker-ce
+  - docker-ce-cli
+
 docker_major_parts: 1
+
 docker_service_name: docker

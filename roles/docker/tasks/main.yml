@@ -9,7 +9,12 @@
     name: mceikens.baremetalspray.package
   vars:
     package_name: "{{ item }}"
-    package_version: "{{ library_config.version }}"
+    package_version: >-
+      {{
+        library_config.version
+        if item in docker_versioned_packages
+        else omit
+      }}
     package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
   loop: "{{ docker_package_names }}"
 
