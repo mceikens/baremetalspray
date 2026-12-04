@@ -17,6 +17,31 @@
     that: config_deploy_method in ['ansible', 'tar']
     fail_msg: "server.yml: deploy_method must be 'ansible' or 'tar', not '{{ config_deploy_method }}'"
 
+- name: Validate rollout configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (
+          item.value.rollout_config_behavior is defined
+          and item.value.docker_compose_rollout_behavior is defined
+        )
+      - >-
+        item.value.docker_compose_rollout_behavior is not defined
+        or (
+          item.value.docker_compose_paths is defined
+          and item.value.docker_compose_paths is sequence
+          and item.value.docker_compose_paths is not string
+          and item.value.docker_compose_paths | length > 0
+        )
+    fail_msg: >-
+      Library '{{ item.key }}' must define either rollout_config_behavior
+      or docker_compose_rollout_behavior.
+      When using docker_compose_rollout_behavior,
+      docker_compose_paths must be a non-empty list.
+  loop: "{{ server_libraries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
 - name: Reset change status
   ansible.builtin.set_fact:
     config_files_changed: false
@@ -26,10 +51,22 @@
     file: "deploy_{{ config_deploy_method }}.yml"
   when: config_files.matched > 0
 
+
 - name: Run commands per library
   ansible.builtin.include_tasks:
     file: rollout.yml
-  loop: "{{ server_libraries | dict2items | selectattr('value.rollout_config_behavior', 'defined') | list }}"
+  loop: >-
+    {{
+      server_libraries
+      | dict2items
+      | selectattr('value.rollout_config_behavior', 'defined')
+      | list
+      +
+      server_libraries
+      | dict2items
+      | selectattr('value.docker_compose_rollout_behavior', 'defined')
+      | list
+    }}
   loop_control:
     loop_var: rollout
     label: "{{ rollout.key }}"

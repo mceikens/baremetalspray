@@ -1,0 +1,21 @@
+---
+- name: Set up the official Docker repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: library_config.vendor_repo | default(false) | bool
+
+- name: Install Docker packages
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ item }}"
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  loop: "{{ docker_package_names }}"
+
+- name: Start and enable Docker service
+  ansible.builtin.service:
+    name: "{{ docker_service_name }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode

@@ -4,3 +4,12 @@ nginx:
   rollout_config_behavior:
     - nginx -t
     - service nginx reload
+docker:
+  version: "29.0"
+  vendor_repo: true
+  allow_downgrade: false
+  docker_compose_paths:
+    - /var/www/my-project
+  docker_compose_rollout_behavior:
+    - docker compose stop
+    - docker compose up -d

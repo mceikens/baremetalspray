@@ -1,0 +1,10 @@
+---
+- name: Run Docker Compose commands in {{ docker_compose_path }}
+  ansible.builtin.shell:
+    cmd: "{{ docker_compose_command }}"
+    chdir: "{{ docker_compose_path }}"
+  loop: "{{ rollout.value.docker_compose_rollout_behavior }}"
+  loop_control:
+    loop_var: docker_compose_command
+    label: "{{ docker_compose_command }}"
+  changed_when: true

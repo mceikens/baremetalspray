@@ -1,0 +1,22 @@
+---
+- name: Install prerequisites for Docker repository
+  ansible.builtin.package:
+    name: dnf-plugins-core
+    state: present
+
+- name: Set Docker repository distribution
+  ansible.builtin.set_fact:
+    docker_repo_distribution: >-
+      {{
+        'fedora'
+        if ansible_facts['distribution'] == 'Fedora'
+        else 'rhel'
+        if ansible_facts['distribution'] == 'RedHat'
+        else 'centos'
+      }}
+
+- name: Download Docker repository configuration
+  ansible.builtin.get_url:
+    url: "{{ docker_repo_url }}/{{ docker_repo_distribution }}/docker-ce.repo"
+    dest: /etc/yum.repos.d/docker-ce.repo
+    mode: "0644"
