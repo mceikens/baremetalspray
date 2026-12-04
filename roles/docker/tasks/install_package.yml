@@ -19,5 +19,5 @@
     package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
   when:
     - docker_package_versions[docker_package] is not defined
-    or docker_package_versions[docker_package] is none
-    or docker_package_versions[docker_package] | string | length == 0
+      or docker_package_versions[docker_package] is none
+      or docker_package_versions[docker_package] | string | length == 0
