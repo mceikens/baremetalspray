@@ -1,0 +1,28 @@
+---
+- name: Initialize Docker package versions
+  ansible.builtin.set_fact:
+    docker_package_versions: {}
+
+- name: Add configured Docker package versions
+  ansible.builtin.set_fact:
+    docker_package_versions: >-
+      {{
+        docker_package_versions
+        | combine({item.name: item.version})
+      }}
+  loop:
+    - name: docker-ce
+      version: "{{ library_config.version | default('') }}"
+    - name: docker-ce-cli
+      version: "{{ library_config.version | default('') }}"
+    - name: containerd.io
+      version: "{{ library_config.containerd_version | default('') }}"
+    - name: docker-buildx-plugin
+      version: "{{ library_config.buildx_version | default('') }}"
+    - name: docker-compose-plugin
+      version: "{{ library_config.compose_version | default('') }}"
+  when: item.version | string | length > 0
+
+- name: Determine Docker packages with configured versions
+  ansible.builtin.set_fact:
+    docker_versioned_package_names: "{{ docker_package_versions.keys() | list }}"

@@ -1,0 +1,23 @@
+---
+- name: Install Docker package with version
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ docker_package }}"
+    package_version: "{{ docker_package_versions[docker_package] }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  when:
+    - docker_package_versions[docker_package] is defined
+    - docker_package_versions[docker_package] is not none
+    - docker_package_versions[docker_package] | string | length > 0
+
+- name: Install Docker package without version
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ docker_package }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  when:
+    - docker_package_versions[docker_package] is not defined
+    or docker_package_versions[docker_package] is none
+    or docker_package_versions[docker_package] | string | length == 0

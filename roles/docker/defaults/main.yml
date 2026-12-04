@@ -1,16 +1,26 @@
 ---
 docker_repo_url: https://download.docker.com/linux
-docker_repo_key_url: https://download.docker.com/linux/{{ 'debian' if ansible_facts['distribution'] == 'Debian' else 'ubuntu' }}/gpg
+
+docker_repo_key_url: >-
+  https://download.docker.com/linux/{{
+    'debian'
+    if ansible_facts['distribution'] == 'Debian'
+    else 'ubuntu'
+  }}/gpg
+
+docker_package_versions:
+  docker-ce: "{{ library_config.version | default(omit) }}"
+  docker-ce-cli: "{{ library_config.version | default(omit) }}"
+  containerd.io: "{{ library_config.containerd_version | default(omit) }}"
+  docker-buildx-plugin: "{{ library_config.buildx_version | default(omit) }}"
+  docker-compose-plugin: "{{ library_config.compose_version | default(omit) }}"
+
 docker_package_names:
   - docker-ce
   - docker-ce-cli
   - containerd.io
   - docker-buildx-plugin
   - docker-compose-plugin
-
-docker_versioned_packages:
-  - docker-ce
-  - docker-ce-cli
 
 docker_major_parts: 1
 

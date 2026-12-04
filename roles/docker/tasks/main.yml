@@ -5,18 +5,12 @@
   when: library_config.vendor_repo | default(false) | bool
 
 - name: Install Docker packages
-  ansible.builtin.include_role:
-    name: mceikens.baremetalspray.package
-  vars:
-    package_name: "{{ item }}"
-    package_version: >-
-      {{
-        library_config.version
-        if item in docker_versioned_packages
-        else omit
-      }}
-    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  ansible.builtin.include_tasks:
+    file: install_package.yml
   loop: "{{ docker_package_names }}"
+  loop_control:
+    loop_var: docker_package
+    label: "{{ docker_package }}"
 
 - name: Start and enable Docker service
   ansible.builtin.service:
