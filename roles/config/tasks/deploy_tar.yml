@@ -92,7 +92,7 @@
         set -eu
 
         work={{ config_remote_tmp.path | quote }}
-        deploy_root={{ libraries[config_library_name].config_deploy_root | default('/') | quote }}
+        deploy_root={{ server_libraries[config_library_name].config_deploy_root | default('/') | quote }}
 
         mkdir -p "$work/files"
         tar -xzf "$work/data.tar.gz" -C "$work/files" --no-same-owner
@@ -100,7 +100,13 @@
         cd "$work/files"
 
         find . -type f -print0 | while IFS= read -r -d '' file; do
-          target="${deploy_root%/}/${file#./}"
+          relative="${file#./}"
+
+          if [ "$deploy_root" = "/" ]; then
+            target="/$relative"
+          else
+            target="${deploy_root%/}/$relative"
+          fi
 
           if [ -f "$target" ] && cmp -s "$file" "$target"; then
             continue
@@ -111,12 +117,19 @@
           echo "changed: $target"
         done
 
-        {% for managed_path in libraries[config_library_name].config_managed_paths | default([]) %}
-        managed="${deploy_root%/}/{{ managed_path | regex_replace('^/', '') }}"
+        {% for managed_path in server_libraries[config_library_name].config_managed_paths | default([]) %}
+        managed="{{ (server_libraries[config_library_name].config_deploy_root | default('/') | regex_replace('/$', '')) }}/{{ managed_path | regex_replace('^/', '') }}"
+        {% if server_libraries[config_library_name].config_deploy_root | default('/') == '/' %}
+        managed="/{{ managed_path | regex_replace('^/', '') }}"
+        {% endif %}
 
         if [ -d "$managed" ]; then
           find "$managed" -type f -print0 | while IFS= read -r -d '' target; do
-            relative="${target#"$deploy_root"/}"
+            if [ "$deploy_root" = "/" ]; then
+              relative="${target#/}"
+            else
+              relative="${target#"$deploy_root"/}"
+            fi
 
             if [ ! -f "$work/files/$relative" ]; then
               rm -f "$target"
