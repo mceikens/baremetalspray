@@ -1,5 +1,5 @@
 ---
-mysql_series: "{{ library_config.version.split('.')[:2] | join('.') }}"3
+mysql_series: "{{ library_config.version.split('.')[:2] | join('.') }}"
 mysql_apt_url: "https://repo.mysql.com/apt/{{ ansible_facts['distribution'] | lower }}"
 mysql_apt_component: "{{ 'mysql-innovation' if mysql_series is version('8.4', '>') else ('mysql-8.4-lts' if mysql_series == '8.4' else 'mysql-' ~ mysql_series) }}"
 mysql_dnf_baseurl: "https://repo.mysql.com/yum/mysql-{{ 'innovation' if mysql_series is version('8.4', '>') else mysql_series }}-community/el/{{ ansible_facts['distribution_major_version'] }}/$basearch/"
