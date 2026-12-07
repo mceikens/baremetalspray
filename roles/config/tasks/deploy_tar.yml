@@ -92,7 +92,7 @@
         set -eu
 
         work={{ config_remote_tmp.path | quote }}
-        deploy_root={{ server_libraries[config_library_name].config_deploy_root | default('/') | quote }}
+        deploy_root={{ (rollout.value.config_deploy_root | default('/')) | quote }}
 
         mkdir -p "$work/files"
         tar -xzf "$work/data.tar.gz" -C "$work/files" --no-same-owner
@@ -117,10 +117,11 @@
           echo "changed: $target"
         done
 
-        {% for managed_path in server_libraries[config_library_name].config_managed_paths | default([]) %}
-        managed="{{ (server_libraries[config_library_name].config_deploy_root | default('/') | regex_replace('/$', '')) }}/{{ managed_path | regex_replace('^/', '') }}"
-        {% if server_libraries[config_library_name].config_deploy_root | default('/') == '/' %}
+        {% for managed_path in rollout.value.config_managed_paths | default([]) %}
+        {% if rollout.value.config_deploy_root | default('/') == '/' %}
         managed="/{{ managed_path | regex_replace('^/', '') }}"
+        {% else %}
+        managed="{{ rollout.value.config_deploy_root | regex_replace('/$', '') }}/{{ managed_path | regex_replace('^/', '') }}"
         {% endif %}
 
         if [ -d "$managed" ]; then
@@ -140,19 +141,19 @@
           find "$managed" -depth -type d -empty -delete
         fi
         {% endfor %}
+      loop: "{{ server_libraries | dict2items }}"
+      loop_control:
+        loop_var: rollout
+        label: "{{ rollout.key }}"
       register: config_tar_apply
       changed_when: "'changed:' in config_tar_apply.stdout"
 
     - name: Remember change status
       ansible.builtin.set_fact:
         config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
-
-
     - name: Remember change status
       ansible.builtin.set_fact:
         config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
-
-
     - name: Remember change status
       ansible.builtin.set_fact:
         config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
