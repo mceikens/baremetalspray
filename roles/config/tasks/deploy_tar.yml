@@ -92,7 +92,7 @@
         set -eu
 
         work={{ config_remote_tmp.path | quote }}
-        deploy_root={{ config_deploy_root | default('/') | quote }}
+        deploy_root={{ libraries[config_library_name].config_deploy_root | default('/') | quote }}
 
         mkdir -p "$work/files"
         tar -xzf "$work/data.tar.gz" -C "$work/files" --no-same-owner
@@ -111,7 +111,7 @@
           echo "changed: $target"
         done
 
-        {% for managed_path in library[item].config_managed_paths | default([]) %}
+        {% for managed_path in libraries[config_library_name].config_managed_paths | default([]) %}
         managed="${deploy_root%/}/{{ managed_path | regex_replace('^/', '') }}"
 
         if [ -d "$managed" ]; then
@@ -129,6 +129,11 @@
         {% endfor %}
       register: config_tar_apply
       changed_when: "'changed:' in config_tar_apply.stdout"
+
+    - name: Remember change status
+      ansible.builtin.set_fact:
+        config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
+
 
     - name: Remember change status
       ansible.builtin.set_fact:
