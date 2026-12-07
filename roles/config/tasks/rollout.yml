@@ -5,43 +5,99 @@
   vars:
     config_stamp_source:
       - >-
-        {% set result = [] %}{% for f in config_files.files | default([]) | sort(attribute='path') %}{%
-        set _ = result.append(f.path | relpath(config_data_dir) ~ ':' ~ f.checksum) %}{% endfor %}{{ result | join(',') }}
+        {% set result = [] %}{% for f in config_files.files | default([]) | sort(attribute='path') %}
+        {% set _ = result.append(f.path | relpath(config_data_dir) ~ ':' ~ f.checksum) %}
+        {% endfor %}{{ result | join(',') }}
       - "{{ rollout.value }}"
 
-- name: Check last successful state
-  ansible.builtin.stat:
-    path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
-    get_checksum: true
-    checksum_algorithm: sha256
-  register: config_stamp_file
-
-- name: Execute rollout
-  when: >-
-    config_force_rollout | bool
-    or config_files_changed | bool
-    or config_stamp_file.stat.checksum | default('') != (config_stamp ~ '\n') | hash('sha256')
+- name: Ansible deployment - check last successful state
+  when: config_deploy_method == 'ansible'
+  become: "{{ config_become | bool }}"
   block:
-    - name: Remove old stamp
-      ansible.builtin.file:
+
+    - name: Check last successful state
+      ansible.builtin.stat:
         path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
-        state: absent
+        get_checksum: true
+        checksum_algorithm: sha256
+      register: config_stamp_file
 
-    - name: Run commands one after another
-      ansible.builtin.include_tasks:
-        file: command.yml
-      loop: "{{ rollout.value.rollout_config_behavior }}"
-      loop_control:
-        loop_var: rollout_command
+    - name: Execute rollout
+      when: >-
+        config_force_rollout | bool
+        or config_files_changed | bool
+        or config_stamp_file.stat.checksum | default('') != (config_stamp ~ '\n') | hash('sha256')
+      block:
 
-    - name: Create stamp directory
-      ansible.builtin.file:
-        path: "{{ config_state_dir }}"
-        state: directory
-        mode: "0755"
+        - name: Remove old stamp
+          ansible.builtin.file:
+            path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
+            state: absent
 
-    - name: Save successful state
-      ansible.builtin.copy:
-        dest: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
-        content: "{{ config_stamp }}\n"
-        mode: "0644"
+        - name: Run commands one after another
+          ansible.builtin.include_tasks:
+            file: command.yml
+          loop: "{{ rollout.value.rollout_config_behavior }}"
+          loop_control:
+            loop_var: rollout_command
+
+        - name: Create stamp directory
+          ansible.builtin.file:
+            path: "{{ config_state_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Save successful state
+          ansible.builtin.copy:
+            dest: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
+            content: "{{ config_stamp }}\n"
+            mode: "0644"
+
+- name: Tar deployment - check last successful state
+  when: config_deploy_method == 'tar'
+  become: false
+  block:
+
+    - name: Check last successful state
+      ansible.builtin.raw: |
+        set -eu
+
+        stamp="{{ config_state_dir }}/{{ rollout.key }}.sha256"
+
+        if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "{{ config_stamp }}" ]; then
+          echo "match"
+        else
+          echo "different"
+        fi
+      register: config_stamp_check
+      changed_when: false
+
+    - name: Execute rollout
+      when: >-
+        config_force_rollout | bool
+        or config_files_changed | bool
+        or 'different' in config_stamp_check.stdout
+      block:
+
+        - name: Remove old stamp
+          ansible.builtin.raw: |
+            rm -f -- "{{ config_state_dir }}/{{ rollout.key }}.sha256"
+          changed_when: false
+
+        - name: Run commands one after another
+          ansible.builtin.include_tasks:
+            file: command_tar.yml
+          loop: "{{ rollout.value.rollout_config_behavior }}"
+          loop_control:
+            loop_var: rollout_command
+
+        - name: Create stamp directory
+          ansible.builtin.raw: |
+            mkdir -p -- "{{ config_state_dir }}"
+          changed_when: false
+
+        - name: Save successful state
+          ansible.builtin.raw: |
+            set -eu
+            printf '%s\n' '{{ config_stamp }}' > "{{ config_state_dir }}/{{ rollout.key }}.sha256"
+          changed_when: false
