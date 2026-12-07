@@ -87,7 +87,7 @@
         mv {{ (config_remote_tmp.path ~ '/data.tar.gz.decoded') | quote }} {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
       changed_when: true
 
-    - name: Apply changed files from archive
+    - name: Apply and synchronize configuration files
       ansible.builtin.raw: |
         set -eu
 
@@ -107,12 +107,33 @@
           fi
 
           mkdir -p "$(dirname "$target")"
-
           install -D -m "$(stat -c '%a' "$file")" "$file" "$target"
           echo "changed: $target"
         done
+
+        {% for managed_path in library[item].config_managed_paths | default([]) %}
+        managed="${deploy_root%/}/{{ managed_path | regex_replace('^/', '') }}"
+
+        if [ -d "$managed" ]; then
+          find "$managed" -type f -print0 | while IFS= read -r -d '' target; do
+            relative="${target#"$deploy_root"/}"
+
+            if [ ! -f "$work/files/$relative" ]; then
+              rm -f "$target"
+              echo "changed: $target"
+            fi
+          done
+
+          find "$managed" -depth -type d -empty -delete
+        fi
+        {% endfor %}
       register: config_tar_apply
       changed_when: "'changed:' in config_tar_apply.stdout"
+
+    - name: Remember change status
+      ansible.builtin.set_fact:
+        config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
+
 
     - name: Remember change status
       ansible.builtin.set_fact:
