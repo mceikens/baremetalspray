@@ -7,6 +7,7 @@
 - name: Deployment via tar archive
   when: not ansible_check_mode
   block:
+
     - name: Search for vault-encrypted files
       ansible.builtin.find:
         paths: "{{ config_data_dir }}"
@@ -33,21 +34,6 @@
       register: config_local_tmp
       changed_when: false
 
-    - name: Collect files
-      ansible.builtin.command:
-        argv:
-          - find
-          - -L
-          - .
-          - -type
-          - f
-      args:
-        chdir: "{{ config_data_dir }}"
-      delegate_to: localhost
-      become: false
-      register: config_tar_list
-      changed_when: false
-
     - name: Create archive locally
       ansible.builtin.command:
         argv:
@@ -56,22 +42,12 @@
           - "{{ config_local_tmp.path }}/data.tar.gz"
           - -C
           - "{{ config_data_dir }}"
-          - -T
-          - /dev/stdin
-        stdin: "{{ config_tar_list.stdout }}"
+          - .
       environment:
         COPYFILE_DISABLE: "1"
       delegate_to: localhost
       become: false
       changed_when: false
-
-    - name: Calculate archive checksum
-      ansible.builtin.stat:
-        path: "{{ config_local_tmp.path }}/data.tar.gz"
-        checksum_algorithm: sha256
-      delegate_to: localhost
-      become: false
-      register: config_archive_stat
 
     - name: Create temporary directory on server
       ansible.builtin.raw: |
@@ -85,29 +61,22 @@
         config_remote_tmp:
           path: "{{ config_remote_tmp_raw.stdout | trim }}"
 
-    - name: Transfer archive using base64
+    - name: Transfer archive using SSH
       ansible.builtin.shell:
-        cmd: "base64 < {{ config_local_tmp.path }}/data.tar.gz"
+        cmd: |
+          ssh {{ ansible_host | default(inventory_hostname) | quote }} \
+            "cat > {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}" \
+            < {{ (config_local_tmp.path ~ '/data.tar.gz') | quote }}
       delegate_to: localhost
       become: false
-      register: config_archive_base64
-      changed_when: false
-      no_log: true
-
-    - name: Write archive on server
-      ansible.builtin.raw: |
-        set -eu
-        printf '%s' '{{ config_archive_base64.stdout }}' \
-          | base64 -d > '{{ config_remote_tmp.path }}/data.tar.gz'
-        chmod 600 '{{ config_remote_tmp.path }}/data.tar.gz'
-      no_log: true
-      changed_when: false
+      changed_when: true
 
     - name: Apply changed files from archive
       ansible.builtin.raw: |
         set -eu
 
-        work='{{ config_remote_tmp.path }}'
+        work={{ config_remote_tmp.path | quote }}
+
         mkdir "$work/files"
 
         tar -xzf "$work/data.tar.gz" \
@@ -115,26 +84,27 @@
           --no-same-owner
 
         cd "$work/files"
-        find . -type f -print0 | while IFS= read -r -d '' file; do
 
-          target="/${file#./}"
+        find . -type f -print0 | while IFS= read -r -d '' file; do
+          target="{{ config_deploy_root | default('/') }}/${file#./}"
+
           if [ -f "$target" ] && cmp -s "$file" "$target"; then
             continue
           fi
-        
+
           mkdir -p "$(dirname "$target")"
+
           new="$target.baremetalspray_new"
-        
+
           if [ -f "$target" ]; then
             cp --preserve=all "$target" "$new"
             cat "$file" > "$new"
           else
             cp "$file" "$new"
           fi
-        
+
           mv -f "$new" "$target"
           echo "changed: $target"
-
         done
       register: config_tar_apply
       changed_when: "'changed:' in config_tar_apply.stdout"
@@ -144,9 +114,10 @@
         config_files_changed: "{{ config_tar_apply is changed }}"
 
   always:
+
     - name: Remove temporary directory on server
       ansible.builtin.raw: |
-        rm -rf -- '{{ config_remote_tmp.path }}'
+        rm -rf -- {{ config_remote_tmp.path | quote }}
       when:
         - config_remote_tmp is defined
         - config_remote_tmp.path is defined
