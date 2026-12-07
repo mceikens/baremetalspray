@@ -75,13 +75,24 @@
 
     - name: Provision installed libraries from servers/<host>/provisioning
       ansible.builtin.include_role:
-        name: "mceikens.baremetalspray.{{ lib_name }}"
+        name: "mceikens.baremetalspray.{{ lib_name | replace('-', '_') }}"
         tasks_from: provision
       vars:
         provision_file: >-
-          {{ query('ansible.builtin.first_found', provision_file_names[lib_name],
-                   paths=[server_dir ~ '/provisioning'], skip=True) | first | default('') }}
+          {{ query(
+               'ansible.builtin.first_found',
+               {
+                 'files': provision_file_names[lib_name],
+                 'paths': [server_dir ~ '/provisioning'],
+                 'skip': true
+               },
+               errors='ignore'
+             ) | first | default('') }}
+        library_config: "{{ server_libraries[lib_name] }}"
       loop: "{{ server_libraries.keys() | select('in', provision_file_names) | list }}"
       loop_control:
         loop_var: lib_name
-      when: provision_file | length > 0
+        label: "{{ lib_name }}"
+      when:
+        - server_libraries[lib_name].provision | default(false) | bool
+        - provision_file | length > 0
