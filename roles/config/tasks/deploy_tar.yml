@@ -61,14 +61,23 @@
         config_remote_tmp:
           path: "{{ config_remote_tmp_raw.stdout | trim }}"
 
-    - name: Transfer archive using SSH
-      ansible.builtin.shell:
-        cmd: |
-          ssh {{ ansible_host | default(inventory_hostname) | quote }} \
-            "cat > {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}" \
-            < {{ (config_local_tmp.path ~ '/data.tar.gz') | quote }}
+    - name: Read archive as base64
+      ansible.builtin.slurp:
+        src: "{{ config_local_tmp.path }}/data.tar.gz"
       delegate_to: localhost
       become: false
+      register: config_archive_base64
+
+    - name: Initialize remote archive
+      ansible.builtin.raw: |
+        set -eu
+        : > {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
+      changed_when: false
+
+    - name: Transfer archive in chunks
+      ansible.builtin.raw: |
+        printf '%s' {{ item | quote }} | base64 -d >> {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
+      loop: "{{ config_archive_base64.content | b64decode | to_json | from_json | regex_findall('.{1,3000}') }}"
       changed_when: true
 
     - name: Apply changed files from archive
