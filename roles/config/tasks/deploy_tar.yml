@@ -20,7 +20,8 @@
 
     - name: Reject encrypted files
       ansible.builtin.assert:
-        that: config_vault_files.matched == 0
+        that:
+          - config_vault_files.matched == 0
         fail_msg: "deploy_method tar does not support ansible-vault, please use 'ansible'"
 
     - name: Create local working directory
@@ -34,20 +35,17 @@
 
     - name: Collect files
       ansible.builtin.command:
-        argv: [find, -L, ., -type, f]
+        argv:
+          - find
+          - -L
+          - .
+          - -type
+          - f
+      args:
         chdir: "{{ config_data_dir }}"
       delegate_to: localhost
       become: false
       register: config_tar_list
-      changed_when: false
-
-    - name: Write file list
-      ansible.builtin.copy:
-        dest: "{{ config_local_tmp.path }}/files.txt"
-        content: "{{ config_tar_list.stdout }}\n"
-        mode: "0600"
-      delegate_to: localhost
-      become: false
       changed_when: false
 
     - name: Create archive locally
@@ -59,73 +57,99 @@
           - -C
           - "{{ config_data_dir }}"
           - -T
-          - "{{ config_local_tmp.path }}/files.txt"
+          - /dev/stdin
+        stdin: "{{ config_tar_list.stdout }}"
       environment:
         COPYFILE_DISABLE: "1"
       delegate_to: localhost
       become: false
       changed_when: false
 
-    - name: Create temporary directory on the server
-      ansible.builtin.tempfile:
-        state: directory
-        prefix: baremetalspray.
-      become: "{{ config_become }}"
-      become_user: "{{ config_become_user }}"
-      register: config_remote_tmp
+    - name: Calculate archive checksum
+      ansible.builtin.stat:
+        path: "{{ config_local_tmp.path }}/data.tar.gz"
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      become: false
+      register: config_archive_stat
+
+    - name: Create temporary directory on server
+      ansible.builtin.raw: |
+        set -eu
+        mktemp -d /tmp/baremetalspray.XXXXXX
+      register: config_remote_tmp_raw
       changed_when: false
 
-    - name: Transfer archive
-      ansible.builtin.copy:
-        src: "{{ config_local_tmp.path }}/data.tar.gz"
-        dest: "{{ config_remote_tmp.path }}/data.tar.gz"
-        mode: "0600"
+    - name: Remember remote temporary directory
+      ansible.builtin.set_fact:
+        config_remote_tmp:
+          path: "{{ config_remote_tmp_raw.stdout | trim }}"
+
+    - name: Transfer archive using base64
+      ansible.builtin.shell:
+        cmd: "base64 < {{ config_local_tmp.path }}/data.tar.gz"
+      delegate_to: localhost
+      become: false
+      register: config_archive_base64
+      changed_when: false
+      no_log: true
+
+    - name: Write archive on server
+      ansible.builtin.raw: |
+        set -eu
+        printf '%s' '{{ config_archive_base64.stdout }}' \
+          | base64 -d > '{{ config_remote_tmp.path }}/data.tar.gz'
+        chmod 600 '{{ config_remote_tmp.path }}/data.tar.gz'
+      no_log: true
       changed_when: false
 
-    - name: Apply changed files from the archive
-      ansible.builtin.command:
-        argv:
-          - /bin/bash
-          - -c
-          - |
-            set -euo pipefail
-            work="$1"
-            mkdir "$work/files"
-            tar -xzf "$work/data.tar.gz" -C "$work/files" --no-same-owner
-            cd "$work/files"
-            find . -type f -print0 | while IFS= read -r -d '' file; do
-              target="/${file#./}"
-              if [ -f "$target" ] && cmp -s "$file" "$target"; then
-                continue
-              fi
-              mkdir -p "$(dirname "$target")"
-              new="$target.baremetalspray_new"
-              if [ -f "$target" ]; then
-                cp --preserve=all "$target" "$new"
-                cat "$file" > "$new"
-              else
-                cp "$file" "$new"
-              fi
-              mv -f "$new" "$target"
-              echo "changed: $target"
-            done
-          - deploy
-          - "{{ config_remote_tmp.path }}"
+    - name: Apply changed files from archive
+      ansible.builtin.raw: |
+        set -eu
+
+        work='{{ config_remote_tmp.path }}'
+        mkdir "$work/files"
+
+        tar -xzf "$work/data.tar.gz" \
+          -C "$work/files" \
+          --no-same-owner
+
+        cd "$work/files"
+        find . -type f -print0 | while IFS= read -r -d '' file; do
+
+          target="/${file#./}"
+          if [ -f "$target" ] && cmp -s "$file" "$target"; then
+            continue
+          fi
+        
+          mkdir -p "$(dirname "$target")"
+          new="$target.baremetalspray_new"
+        
+          if [ -f "$target" ]; then
+            cp --preserve=all "$target" "$new"
+            cat "$file" > "$new"
+          else
+            cp "$file" "$new"
+          fi
+        
+          mv -f "$new" "$target"
+          echo "changed: $target"
+
+        done
       register: config_tar_apply
-      changed_when: config_tar_apply.stdout | length > 0
+      changed_when: "'changed:' in config_tar_apply.stdout"
 
     - name: Remember change status
       ansible.builtin.set_fact:
         config_files_changed: "{{ config_tar_apply is changed }}"
 
   always:
-    - name: Remove temporary directory on the server
-      ansible.builtin.file:
-        path: "{{ config_remote_tmp.path }}"
-        state: absent
-      become: "{{ config_become }}"
-      become_user: "{{ config_become_user }}"
-      when: config_remote_tmp.path is defined
+    - name: Remove temporary directory on server
+      ansible.builtin.raw: |
+        rm -rf -- '{{ config_remote_tmp.path }}'
+      when:
+        - config_remote_tmp is defined
+        - config_remote_tmp.path is defined
       changed_when: false
 
     - name: Remove local working directory
@@ -134,5 +158,7 @@
         state: absent
       delegate_to: localhost
       become: false
-      when: config_local_tmp.path is defined
+      when:
+        - config_local_tmp is defined
+        - config_local_tmp.path is defined
       changed_when: false
