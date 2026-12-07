@@ -1,0 +1,4 @@
+---
+- name: "Run command without Python: {{ rollout_command }}"
+  ansible.builtin.raw: "{{ rollout_command }}"
+  become: false

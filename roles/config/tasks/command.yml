@@ -2,4 +2,5 @@
 - name: "Run command: {{ rollout_command }}"
   ansible.builtin.shell:
     cmd: "{{ rollout_command }}"
+  become: "{{ config_become | bool }}"
   changed_when: true
