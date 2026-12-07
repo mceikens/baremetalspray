@@ -87,6 +87,7 @@
         mv {{ (config_remote_tmp.path ~ '/data.tar.gz.decoded') | quote }} {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
       changed_when: true
 
+
     - name: Apply and synchronize configuration files
       ansible.builtin.raw: |
         set -eu
@@ -118,11 +119,7 @@
         done
 
         {% for managed_path in rollout.value.config_managed_paths | default([]) %}
-        {% if rollout.value.config_deploy_root | default('/') == '/' %}
-        managed="/{{ managed_path | regex_replace('^/', '') }}"
-        {% else %}
-        managed="{{ rollout.value.config_deploy_root | regex_replace('/$', '') }}/{{ managed_path | regex_replace('^/', '') }}"
-        {% endif %}
+        managed={{ ((rollout.value.config_deploy_root | default('/') | regex_replace('/$', '')) ~ '/' ~ (managed_path | regex_replace('^/', ''))) | quote }}
 
         if [ -d "$managed" ]; then
           find "$managed" -type f -print0 | while IFS= read -r -d '' target; do
@@ -146,20 +143,21 @@
         loop_var: rollout
         label: "{{ rollout.key }}"
       register: config_tar_apply
-      changed_when: "'changed:' in config_tar_apply.stdout"
+      changed_when: false
 
     - name: Remember change status
       ansible.builtin.set_fact:
-        config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
-    - name: Remember change status
-      ansible.builtin.set_fact:
-        config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
-    - name: Remember change status
-      ansible.builtin.set_fact:
-        config_files_changed: "{{ 'changed:' in config_tar_apply.stdout }}"
+        config_files_changed: >-
+          {{
+            config_tar_apply.results
+            | default([])
+            | selectattr('stdout', 'defined')
+            | selectattr('stdout', 'search', 'changed:')
+            | list
+            | length > 0
+          }}
 
   always:
-
     - name: Remove temporary directory on server
       ansible.builtin.raw: |
         rm -rf -- {{ config_remote_tmp.path | quote }}
