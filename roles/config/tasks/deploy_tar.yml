@@ -76,9 +76,17 @@
 
     - name: Transfer archive in chunks
       ansible.builtin.raw: |
-        printf '%s' {{ item | quote }} | base64 -d >> {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
-      loop: "{{ config_archive_base64.content | b64decode | to_json | from_json | regex_findall('.{1,3000}') }}"
+        printf '%s' {{ item | quote }} >> {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
+      loop: "{{ config_archive_base64.content | regex_findall('.{1,3000}') }}"
       changed_when: true
+
+    - name: Decode archive on server
+      ansible.builtin.raw: |
+        set -eu
+        base64 -d {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }} > {{ (config_remote_tmp.path ~ '/data.tar.gz.decoded') | quote }}
+        mv {{ (config_remote_tmp.path ~ '/data.tar.gz.decoded') | quote }} {{ (config_remote_tmp.path ~ '/data.tar.gz') | quote }}
+      changed_when: true
+
 
     - name: Apply changed files from archive
       ansible.builtin.raw: |
