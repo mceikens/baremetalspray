@@ -1,0 +1,29 @@
+---
+- name: Create the ACL file
+  ansible.builtin.copy:
+    dest: "{{ kv_acl_file }}"
+    content: ""
+    force: false
+    owner: "{{ kv_owner }}"
+    group: "{{ kv_group }}"
+    mode: "0640"
+
+- name: Enable the ACL file in the server configuration
+  ansible.builtin.lineinfile:
+    path: "{{ kv_conf_file }}"
+    regexp: "{{ kv_acl_regexp }}"
+    line: "{{ kv_acl_line }}"
+    create: "{{ kv_conf_create | default(false) }}"
+    owner: root
+    group: "{{ kv_group }}"
+    mode: "0640"
+  register: kv_acl_conf
+  when: library_config.manage_aclfile | default(true) | bool
+
+- name: Restart after the ACL file was enabled
+  ansible.builtin.service:
+    name: "{{ kv_service }}"
+    state: restarted
+  when:
+    - kv_acl_conf.changed | default(false)
+    - not ansible_check_mode

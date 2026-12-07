@@ -1,0 +1,6 @@
+---
+cron_package_names: [cron, cronie]
+cron_major_parts: 1
+cron_source_dir: "{{ server_dir }}/crontabs"
+cron_state_dir: /var/lib/baremetalspray/crontabs
+cron_legacy_pattern: baremetalspray_*

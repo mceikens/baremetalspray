@@ -2,6 +2,11 @@
 - name: Update apt cache
   ansible.builtin.apt:
     update_cache: true
+  when: not (package_apt_cache_updated | default(false))
+
+- name: Remember the refreshed apt cache
+  ansible.builtin.set_fact:
+    package_apt_cache_updated: true
 
 - name: "Determine available versions for {{ package_name }}"
   ansible.builtin.command:

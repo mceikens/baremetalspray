@@ -7,6 +7,14 @@
   vars:
     servers_dir: "{{ inventory_dir }}/servers"
     server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+    versionless_libs: [users, php, cron, firewall, iptables, apparmor, selinux]
+    provision_file_names:
+      mariadb: [mariadb.yml, mariadb.yaml]
+      mysql: [mysql.yml, mysql.yaml]
+      redis: [redis.yml, redis.yaml]
+      valkey: [valkey.yml, valkey.yaml]
+      dragonflydb: [dragonflydb.yml, dragonflydb.yaml, dragonfly.yml, dragonfly.yaml]
+      postgresql: [postgresql.yml, postgresql.yaml, postgres.yml, postgres.yaml, postgre.yml, postgre.yaml]
 
   tasks:
     - name: Load server.yml
@@ -37,8 +45,9 @@
       ansible.builtin.assert:
         that:
           - item.value is mapping
-          - item.value.version is defined
-          - item.value.version is string
+          - >-
+            (item.value.version is defined and item.value.version is string)
+            or (item.key in versionless_libs and item.value.version is undefined)
         fail_msg: "{{ item.key }}: 'version' is missing or not a string (put it in quotes)"
       loop: "{{ server_libraries | dict2items }}"
       loop_control:
@@ -62,4 +71,17 @@
       loop: "{{ server_libraries | dict2items }}"
       loop_control:
         loop_var: library
-        label: "{{ library.key }} {{ library.value.version }}"
+        label: "{{ library.key }} {{ library.value.version | default('') }}"
+
+    - name: Provision installed libraries from servers/<host>/provisioning
+      ansible.builtin.include_role:
+        name: "mceikens.baremetalspray.{{ lib_name }}"
+        tasks_from: provision
+      vars:
+        provision_file: >-
+          {{ query('ansible.builtin.first_found', provision_file_names[lib_name],
+                   paths=[server_dir ~ '/provisioning'], skip=True) | first | default('') }}
+      loop: "{{ server_libraries.keys() | select('in', provision_file_names) | list }}"
+      loop_control:
+        loop_var: lib_name
+      when: provision_file | length > 0

@@ -1,0 +1,14 @@
+---
+- name: Derive names for the PHP installation
+  ansible.builtin.include_tasks:
+    file: facts.yml
+
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    library_config: "{{ php_effective }}"
+    package_names: ["{{ php_core_package }}"]
+    package_major_parts: "{{ php_major_parts }}"
+    package_target_version: "{{ php_installation.version | string }}"

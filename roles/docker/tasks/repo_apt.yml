@@ -1,34 +1,15 @@
 ---
-- name: Install prerequisites for Docker repository
+- name: Prerequisites for deb822_repository
   ansible.builtin.apt:
-    name:
-      - ca-certificates
-      - curl
-      - python3-debian
+    name: [python3-debian, ca-certificates, gnupg]
     state: present
     update_cache: true
 
-- name: Create APT keyrings directory
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-- name: Download Docker repository GPG key
-  ansible.builtin.get_url:
-    url: "{{ docker_repo_key_url }}"
-    dest: /etc/apt/keyrings/docker.asc
-    mode: "0644"
-
-- name: Set up Docker repository (apt)
+- name: Set up Docker apt repository
   ansible.builtin.deb822_repository:
     name: docker
-    types:
-      - deb
-    uris: "{{ docker_repo_url }}/{{ ansible_facts['distribution'] | lower }}"
+    types: [deb]
+    uris: "{{ docker_apt_url }}"
     suites: "{{ ansible_facts['distribution_release'] }}"
-    components:
-      - stable
-    signed_by: /etc/apt/keyrings/docker.asc
-    state: present
-    enabled: true
+    components: [stable]
+    signed_by: "{{ docker_apt_key }}"

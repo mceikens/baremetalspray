@@ -1,0 +1,17 @@
+---
+- name: Validate PHP installations
+  ansible.builtin.include_tasks:
+    file: validate.yml
+
+- name: Set up the PHP repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: library_config.vendor_repo | default(true) | bool
+
+- name: Install PHP installations
+  ansible.builtin.include_tasks:
+    file: installation.yml
+  loop: "{{ library_config.installations }}"
+  loop_control:
+    loop_var: php_installation
+    label: "{{ php_installation.version }}"

@@ -1,0 +1,15 @@
+---
+- name: "Remove crontab: {{ cron_user }}"
+  ansible.builtin.command:
+    argv: [crontab, -r, -u, "{{ cron_user }}"]
+  register: cron_removed
+  changed_when: cron_removed.rc == 0
+  failed_when:
+    - cron_removed.rc != 0
+    - "'no crontab for' not in cron_removed.stderr"
+    - "'unknown' not in cron_removed.stderr"
+
+- name: Forget managed crontab
+  ansible.builtin.file:
+    path: "{{ cron_state_dir }}/{{ cron_user }}"
+    state: absent

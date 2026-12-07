@@ -1,0 +1,15 @@
+---
+- name: Find managed sudo rules
+  ansible.builtin.find:
+    paths: /etc/sudoers.d
+    patterns: "{{ users_sudoers_prefix }}*"
+  register: users_sudoers_files
+  check_mode: false
+
+- name: Remove sudo rules that are no longer wanted
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ users_sudoers_files.files | map(attribute='path') | list
+       | difference(users_sudo_users | map('regex_replace', '^', '/etc/sudoers.d/' ~ users_sudoers_prefix) | list) }}

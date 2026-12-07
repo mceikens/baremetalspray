@@ -1,0 +1,15 @@
+users:
+  default:
+    password:
+      environmentData: REDIS_ADMIN_PASSWORD
+  shop_app:
+    password:
+      environmentData: REDIS_SHOP_PASSWORD
+    permissions:
+      keys: ["shop:*"]
+      commands: ["+@read", "+@write", "-@dangerous"]
+
+behavior:
+  remove_users: true
+  update_passwords: true
+  protected_users: []

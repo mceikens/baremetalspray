@@ -1,0 +1,24 @@
+---
+- name: Read the current php alternative
+  ansible.builtin.command:
+    argv: [readlink, -f, /etc/alternatives/php]
+  register: php_current_alternative
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: php_is_apt | bool
+
+- name: Select the php alternative
+  ansible.builtin.command:
+    argv: [update-alternatives, --set, php, "/usr/bin/php{{ php_minor }}"]
+  changed_when: true
+  when:
+    - php_is_apt | bool
+    - not ansible_check_mode
+    - php_current_alternative.stdout != '/usr/bin/php' ~ php_minor
+
+- name: Install the system paths package
+  ansible.builtin.package:
+    name: "php{{ php_minor | replace('.', '') }}-syspaths"
+    state: present
+  when: not php_is_apt | bool

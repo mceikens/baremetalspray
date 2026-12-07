@@ -1,0 +1,28 @@
+---
+- name: Import the Remi signing key
+  ansible.builtin.rpm_key:
+    key: "{{ php_remi_url }}/RPM-GPG-KEY-remi"
+    state: present
+
+- name: Install prerequisites
+  ansible.builtin.dnf:
+    name: [epel-release, dnf-plugins-core]
+    state: present
+
+- name: List enabled repositories
+  ansible.builtin.command:
+    argv: [dnf, repolist, --enabled]
+  register: php_enabled_repos
+  changed_when: false
+  check_mode: false
+
+- name: Enable the CRB repository
+  ansible.builtin.command:
+    argv: [dnf, config-manager, --set-enabled, crb]
+  changed_when: true
+  when: php_enabled_repos.stdout is not search('(^|\s)crb(\s|$)')
+
+- name: Install the Remi repository
+  ansible.builtin.dnf:
+    name: "{{ php_remi_url }}/remi-release-{{ ansible_facts['distribution_major_version'] }}.rpm"
+    state: present

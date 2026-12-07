@@ -1,0 +1,17 @@
+---
+- name: Validate iptables settings
+  ansible.builtin.assert:
+    that:
+      - "'firewall' not in server_libraries"
+    fail_msg: "iptables and firewall (ufw/firewalld) must not be managed together"
+
+- name: Install iptables persistence
+  ansible.builtin.package:
+    name: "{{ iptables_package }}"
+    state: present
+
+- name: Enable iptables service
+  ansible.builtin.service:
+    name: "{{ iptables_service }}"
+    enabled: true
+  when: not ansible_check_mode

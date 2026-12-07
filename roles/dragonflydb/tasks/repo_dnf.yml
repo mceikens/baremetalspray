@@ -1,0 +1,6 @@
+---
+- name: Download the DragonflyDB repository definition
+  ansible.builtin.get_url:
+    url: https://packages.dragonflydb.io/dragonfly.repo
+    dest: /etc/yum.repos.d/dragonfly.repo
+    mode: "0644"

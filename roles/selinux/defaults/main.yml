@@ -1,0 +1,5 @@
+---
+selinux_state: "{{ library_config.state | default('enforcing') }}"
+selinux_booleans: "{{ library_config.booleans | default({}) }}"
+selinux_ports: "{{ library_config.ports | default([]) }}"
+selinux_fcontexts: "{{ library_config.fcontexts | default([]) }}"

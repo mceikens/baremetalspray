@@ -1,0 +1,23 @@
+---
+- name: Set up the official MySQL repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: library_config.vendor_repo | default(false) | bool
+
+- name: Install MySQL
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: >-
+      {{ 'mysql-community-server'
+         if server_config.package_manager != 'apt' and library_config.vendor_repo | default(false) | bool
+         else 'mysql-server' }}
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+
+- name: Start and enable MySQL
+  ansible.builtin.service:
+    name: "{{ 'mysql' if server_config.package_manager == 'apt' else 'mysqld' }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode

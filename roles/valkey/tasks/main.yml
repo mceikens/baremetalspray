@@ -1,0 +1,37 @@
+---
+- name: Valkey has no vendor repository
+  ansible.builtin.assert:
+    that: not (library_config.vendor_repo | default(false) | bool)
+    fail_msg: "valkey: vendor_repo is not supported, packages come from the distribution"
+
+- name: Install Valkey packages
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ valkey_package }}"
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  loop: "{{ ['valkey-server', 'valkey-tools'] if server_config.package_manager == 'apt' else ['valkey'] }}"
+  loop_control:
+    loop_var: valkey_package
+
+- name: Prepare the ACL file
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.kvstore
+    tasks_from: acl
+  vars:
+    kv_service: "{{ 'valkey-server' if server_config.package_manager == 'apt' else 'valkey' }}"
+    kv_conf_file: /etc/valkey/valkey.conf
+    kv_acl_file: "{{ library_config.acl_file | default('/etc/valkey/users.acl') }}"
+    kv_acl_regexp: '^aclfile\s'
+    kv_acl_line: "aclfile {{ library_config.acl_file | default('/etc/valkey/users.acl') }}"
+    kv_owner: valkey
+    kv_group: valkey
+  when: not ansible_check_mode
+
+- name: Start and enable Valkey
+  ansible.builtin.service:
+    name: "{{ 'valkey-server' if server_config.package_manager == 'apt' else 'valkey' }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode

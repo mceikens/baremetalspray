@@ -1,0 +1,6 @@
+---
+firewall_backend: "{{ library_config.backend | default('ufw' if server_config.package_manager == 'apt' else 'firewalld') }}"
+firewall_ssh_port: "{{ ansible_port | default(22) }}"
+firewall_allow_ssh: "{{ library_config.allow_ssh | default(true) | bool }}"
+firewall_remove_unlisted: "{{ library_config.remove_unlisted_rules | default(true) | bool }}"
+firewall_rules: "{{ library_config.rules | default([]) }}"

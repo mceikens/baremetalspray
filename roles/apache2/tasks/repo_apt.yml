@@ -1,0 +1,24 @@
+---
+- name: Prerequisites for deb822_repository
+  ansible.builtin.apt:
+    name: [python3-debian, ca-certificates, gnupg]
+    state: present
+    update_cache: true
+
+- name: Set up the Apache apt repository
+  ansible.builtin.deb822_repository:
+    name: apache2
+    types: [deb]
+    uris: "{{ apache2_apt_ppa_url if ansible_facts['distribution'] == 'Ubuntu' else apache2_apt_sury_url }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [main]
+    signed_by: "{{ apache2_apt_ppa_key if ansible_facts['distribution'] == 'Ubuntu' else apache2_apt_sury_key }}"
+
+- name: Prefer the Apache repository over distribution packages
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/99apache2
+    mode: "0644"
+    content: |
+      Package: apache2*
+      Pin: origin {{ 'ppa.launchpadcontent.net' if ansible_facts['distribution'] == 'Ubuntu' else 'packages.sury.org' }}
+      Pin-Priority: 900

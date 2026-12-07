@@ -1,0 +1,8 @@
+---
+- name: Set up PostgreSQL dnf repository
+  ansible.builtin.yum_repository:
+    name: "pgdg{{ postgresql_major }}"
+    description: "PostgreSQL {{ postgresql_major }} for RHEL {{ ansible_facts['distribution_major_version'] }}"
+    baseurl: "{{ postgresql_dnf_url }}/{{ postgresql_major }}/redhat/rhel-{{ ansible_facts['distribution_major_version'] }}-$basearch"
+    gpgcheck: true
+    gpgkey: "{{ postgresql_dnf_key }}"

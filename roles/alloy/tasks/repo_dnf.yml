@@ -1,0 +1,10 @@
+---
+- name: Set up Grafana dnf repository
+  ansible.builtin.yum_repository:
+    name: grafana
+    description: grafana
+    baseurl: "{{ alloy_dnf_url }}"
+    gpgcheck: true
+    repo_gpgcheck: true
+    gpgkey: "{{ alloy_dnf_key }}"
+    sslverify: true

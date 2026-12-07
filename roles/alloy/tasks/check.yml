@@ -1,0 +1,8 @@
+---
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    package_names: "{{ alloy_package_names }}"
+    package_major_parts: "{{ alloy_major_parts }}"

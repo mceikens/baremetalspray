@@ -27,22 +27,12 @@
         path: "{{ config_state_dir }}/{{ rollout.key }}.sha256"
         state: absent
 
-    - name: Run configuration commands
+    - name: Run commands one after another
       ansible.builtin.include_tasks:
         file: command.yml
       loop: "{{ rollout.value.rollout_config_behavior }}"
       loop_control:
         loop_var: rollout_command
-      when: rollout.value.rollout_config_behavior is defined
-
-    - name: Run Docker Compose commands
-      ansible.builtin.include_tasks:
-        file: docker_compose.yml
-      loop: "{{ rollout.value.docker_compose_paths }}"
-      loop_control:
-        loop_var: docker_compose_path
-        label: "{{ docker_compose_path }}"
-      when: rollout.value.docker_compose_rollout_behavior is defined
 
     - name: Create stamp directory
       ansible.builtin.file:

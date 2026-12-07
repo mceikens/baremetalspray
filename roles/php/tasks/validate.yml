@@ -1,0 +1,27 @@
+---
+- name: Validate the structure of PHP installations
+  ansible.builtin.assert:
+    that:
+      - library_config.installations is defined
+      - library_config.installations is sequence
+      - library_config.installations is not string
+      - library_config.installations | length > 0
+      - library_config.installations | selectattr('version', 'defined') | list | length == library_config.installations | length
+      - library_config.installations | selectattr('version', 'defined') | map(attribute='version') | select('string') | list | length == library_config.installations | length
+    fail_msg: "php: 'installations' must be a non-empty list and every entry needs a quoted 'version' like \"8.3\" or \"8.3.14\""
+
+- name: Collect minor versions
+  ansible.builtin.set_fact:
+    php_all_versions: "{{ library_config.installations | map(attribute='version') | map('string') | list }}"
+    php_all_minors: "{{ library_config.installations | map(attribute='version') | map('string') | map('regex_replace', '^([0-9]+\\.[0-9]+).*$', '\\1') | list }}"
+    php_default_count: "{{ library_config.installations | selectattr('default', 'defined') | selectattr('default') | list | length }}"
+
+- name: Validate versions
+  ansible.builtin.assert:
+    that:
+      - php_all_versions | select('match', '^[0-9]+\\.[0-9]+(\\.[0-9]+)?$') | list | length == php_all_versions | length
+      - php_all_minors | unique | list | length == php_all_minors | length
+      - php_default_count | int <= 1
+    fail_msg: >-
+      php: every version must look like "8.3" or "8.3.14" (quoted), every minor version may appear only once
+      and at most one installation may set 'default: true'

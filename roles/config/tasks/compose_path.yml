@@ -1,0 +1,27 @@
+---
+- name: "Find compose files in {{ compose_path }}"
+  ansible.builtin.command:
+    argv:
+      - find
+      - "{{ compose_path }}"
+      - -maxdepth
+      - "{{ config_compose_depth }}"
+      - -type
+      - f
+      - "("
+      - -name
+      - "compose*.y*ml"
+      - -o
+      - -name
+      - "docker-compose*.y*ml"
+      - ")"
+  register: compose_found
+  changed_when: false
+  check_mode: false
+
+- name: Roll out compose projects
+  ansible.builtin.include_tasks:
+    file: compose_project.yml
+  loop: "{{ compose_found.stdout_lines | map('dirname') | unique | sort }}"
+  loop_control:
+    loop_var: compose_dir

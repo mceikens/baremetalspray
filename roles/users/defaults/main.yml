@@ -1,0 +1,9 @@
+---
+users_state_file: /var/lib/baremetalspray/users.json
+users_sudoers_prefix: baremetalspray-
+users_admin_group: "{{ 'sudo' if ansible_facts['os_family'] == 'Debian' else 'wheel' }}"
+users_name_pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+users_library_keys: [groups, accounts, remove_unlisted, remove_home_on_removal, update_passwords]
+users_account_keys: [uid, comment, shell, group, groups, home, create_home, system, password, locked, ssh_keys, sudo, admin, state, remove_home]
+users_password_keys: [stringData, base64Data, environmentData, hash]
+users_ssh_key_pattern: '^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( [^\r\n]*)?$'

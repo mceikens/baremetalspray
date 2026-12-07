@@ -1,0 +1,8 @@
+---
+php_major_parts: 2
+php_apt_sury_url: https://packages.sury.org/php/
+php_apt_sury_key: https://packages.sury.org/php/apt.gpg
+php_apt_ppa_url: https://ppa.launchpadcontent.net/ondrej/php/ubuntu
+php_apt_ppa_key: https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4F4EA0AAE5267A6C
+php_remi_url: https://rpms.remirepo.net/enterprise
+php_dnf_builtin_extensions: [calendar, ctype, curl, exif, fileinfo, ftp, gettext, iconv, json, phar, posix, shmop, sockets, tokenizer]

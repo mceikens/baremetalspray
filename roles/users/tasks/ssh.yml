@@ -1,0 +1,16 @@
+---
+- name: Create the .ssh directory
+  ansible.builtin.file:
+    path: "{{ users_result.home }}/.ssh"
+    state: directory
+    owner: "{{ users_name }}"
+    group: "{{ users_result.group }}"
+    mode: "0700"
+
+- name: Write authorized_keys
+  ansible.builtin.copy:
+    dest: "{{ users_result.home }}/.ssh/authorized_keys"
+    content: "{{ users_spec.ssh_keys | join('\n') }}{{ '\n' if users_spec.ssh_keys | length > 0 else '' }}"
+    owner: "{{ users_name }}"
+    group: "{{ users_result.group }}"
+    mode: "0600"

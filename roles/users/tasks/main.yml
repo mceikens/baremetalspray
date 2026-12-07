@@ -1,0 +1,77 @@
+---
+- name: Validate the users library
+  ansible.builtin.include_tasks:
+    file: validate.yml
+
+- name: Derive the desired state
+  ansible.builtin.set_fact:
+    users_present: >-
+      {% set result = [] %}{% for name, spec in (library_config.accounts | default({})).items() %}{%
+      if (spec or {}).state | default('present') == 'present' %}{% set _ = result.append(name) %}{% endif %}{%
+      endfor %}{{ result }}
+    users_sudo_users: >-
+      {% set result = [] %}{% for name, spec in (library_config.accounts | default({})).items() %}{%
+      if (spec or {}).state | default('present') == 'present' and (spec or {}).sudo is defined
+      and ((spec or {}).sudo is mapping or (spec or {}).sudo | bool) %}{% set _ = result.append(name) %}{% endif %}{%
+      endfor %}{{ result }}
+    users_group_names: "{{ (library_config.groups | default({})).keys() | list }}"
+
+- name: Install sudo when an account needs it
+  ansible.builtin.package:
+    name: sudo
+    state: present
+  when: users_sudo_users | length > 0
+
+- name: Read the list of managed users and groups
+  ansible.builtin.slurp:
+    src: "{{ users_state_file }}"
+  register: users_state_raw
+  failed_when: false
+  check_mode: false
+
+- name: Parse the list of managed users and groups
+  ansible.builtin.set_fact:
+    users_previous: "{{ (users_state_raw.content | b64decode | from_json) if users_state_raw.content is defined else {'users': [], 'groups': []} }}"
+
+- name: Manage groups
+  ansible.builtin.group:
+    name: "{{ item.key }}"
+    gid: "{{ (item.value | default({}, true)).gid | default(omit) }}"
+    system: "{{ (item.value | default({}, true)).system | default(false) | bool }}"
+    state: present
+  loop: "{{ library_config.groups | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Manage accounts
+  ansible.builtin.include_tasks:
+    file: account.yml
+  loop: "{{ library_config.accounts | default({}) | dict2items }}"
+  loop_control:
+    loop_var: users_account
+    label: "{{ users_account.key }}"
+
+- name: Remove accounts and groups that were removed from the file
+  ansible.builtin.include_tasks:
+    file: remove.yml
+  when: library_config.remove_unlisted | default(true) | bool
+
+- name: Remove sudo rules of accounts that no longer have one
+  ansible.builtin.include_tasks:
+    file: sudoers_cleanup.yml
+
+- name: Create the state directory
+  ansible.builtin.file:
+    path: "{{ users_state_file | dirname }}"
+    state: directory
+    mode: "0755"
+  when: not ansible_check_mode
+
+- name: Remember the managed users and groups
+  ansible.builtin.copy:
+    dest: "{{ users_state_file }}"
+    content: "{{ {'users': users_present | sort, 'groups': users_group_names | sort} | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode

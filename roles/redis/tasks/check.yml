@@ -1,0 +1,8 @@
+---
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    package_names: "{{ redis_package_names }}"
+    package_major_parts: "{{ redis_major_parts }}"

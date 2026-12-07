@@ -1,0 +1,40 @@
+---
+- name: Load configuration
+  ansible.builtin.include_vars:
+    file: "{{ provision_file }}"
+    name: provision_config
+  no_log: true
+
+- name: Load libraries.yml for connection settings
+  ansible.builtin.include_vars:
+    file: "{{ server_dir }}/libraries.yml"
+    name: provision_libraries
+
+- name: Read environment variables on the Ansible controller
+  ansible.builtin.set_fact:
+    provision_env: >-
+      {% set result = {} %}{% for user in (provision_config.users | default({}, true)).values() %}{%
+      set name = ((user | default({}, true)).password | default({}, true)).environmentData | default('') %}{%
+      if name %}{% set _ = result.update({name: lookup('ansible.builtin.env', name)}) %}{% endif %}{%
+      endfor %}{{ result }}
+  no_log: true
+
+- name: Reconcile users and permissions
+  mceikens.baremetalspray.kv_provision:
+    engine: "{{ provision_engine }}"
+    config: "{{ provision_config }}"
+    env_values: "{{ provision_env }}"
+    port: "{{ (provision_libraries[provision_engine] | default({})).port | default(6379) | int }}"
+    socket: "{{ (provision_libraries[provision_engine] | default({})).unix_socket | default(omit) }}"
+  register: provision_result
+  ignore_errors: true
+  no_log: true
+
+- name: Show changes
+  ansible.builtin.debug:
+    msg: "{{ provision_result.actions | default([]) }}"
+
+- name: Abort on error
+  ansible.builtin.fail:
+    msg: "{{ provision_file | basename }}: {{ provision_result.msg | default('Module failed') }}"
+  when: provision_result is failed

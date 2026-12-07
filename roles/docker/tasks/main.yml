@@ -1,20 +1,28 @@
 ---
-- name: Set up the official Docker repository
+- name: Set up the Docker repository
   ansible.builtin.include_tasks:
     file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
-  when: library_config.vendor_repo | default(false) | bool
+  when: library_config.vendor_repo | default(true) | bool
 
-- name: Install Docker packages
+- name: Install Docker components
   ansible.builtin.include_tasks:
-    file: install_package.yml
-  loop: "{{ docker_package_names }}"
+    file: component.yml
+  loop: "{{ docker_components }}"
   loop_control:
-    loop_var: docker_package
-    label: "{{ docker_package }}"
+    loop_var: docker_component
+    label: "{{ docker_component.package }} {{ docker_component.version }}"
 
 - name: Start and enable Docker service
   ansible.builtin.service:
-    name: "{{ docker_service_name }}"
+    name: docker
     state: started
     enabled: true
+  when: not ansible_check_mode
+
+- name: Allow users to use Docker
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ library_config.users | default([]) }}"
   when: not ansible_check_mode

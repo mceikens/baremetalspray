@@ -1,12 +1,12 @@
 #!/usr/bin/python
 DOCUMENTATION = r"""
 module: db_provision
-short_description: Reconcile databases, users and permissions for MariaDB and PostgreSQL
+short_description: Reconcile databases, users and permissions for MariaDB, MySQL and PostgreSQL
 description:
   - Creates missing objects and REMOVES everything that is not in the configuration.
-  - Connects locally as root (MariaDB) or as system user postgres, without Python drivers.
+  - Connects locally as root (MariaDB, MySQL) or as system user postgres, without Python drivers.
 options:
-  engine: {type: str, required: true, choices: [mariadb, postgres], description: Database system}
+  engine: {type: str, required: true, choices: [mariadb, mysql, postgres], description: Database system}
   config: {type: dict, required: true, description: Content of the provisioning file}
   env_values: {type: dict, default: {}, description: Values of the referenced environment variables}
 author: ["MCEikens - Eike Drost <dialog@mceikens.de>"]
@@ -68,10 +68,13 @@ def parse(engine, config, env):
     if unknown:
         raise ConfigError("Unknown sections: %s" % ", ".join(sorted(unknown)))
 
-    admin = "root" if engine == "mariadb" else "postgres"
-    system_dbs = ({"mysql", "information_schema", "performance_schema", "sys"} if engine == "mariadb"
+    mysqlish = engine in ("mariadb", "mysql")
+    admin = "root" if mysqlish else "postgres"
+    system_dbs = ({"mysql", "information_schema", "performance_schema", "sys"} if mysqlish
                   else {"postgres", "template0", "template1"})
-    system_users = ({"mariadb.sys", "mysql", "debian-sys-maint", "PUBLIC"} if engine == "mariadb" else set())
+    system_users = {"mariadb": {"mariadb.sys", "mysql", "debian-sys-maint", "PUBLIC"},
+                    "mysql": {"mysql.sys", "mysql.session", "mysql.infoschema", "mysql", "debian-sys-maint", "PUBLIC"},
+                    "postgres": set()}[engine]
 
     databases = {}
     for name, opts in (config["databases"] or {}).items():
@@ -120,7 +123,7 @@ def parse(engine, config, env):
             users[name] = {"password": password, "host": host}
 
     grants = {}
-    allowed = MARIADB_PRIVS if engine == "mariadb" else PG_DB | PG_TABLE
+    allowed = MARIADB_PRIVS if mysqlish else PG_DB | PG_TABLE
     for user, dbs in (config["permissions"] or {}).items():
         if user not in users:
             raise ConfigError("permissions: user %s is not listed under users (the admin needs no permissions)" % user)
@@ -143,8 +146,12 @@ class Base(object):
         self.module = module
         self.actions = []
 
+    extra_env = {}
+
     def run(self, argv, sql):
-        rc, out, err = self.module.run_command(argv, data=sql, environ_update={"LC_ALL": "C.UTF-8"})
+        environ = {"LC_ALL": "C.UTF-8"}
+        environ.update(self.extra_env)
+        rc, out, err = self.module.run_command(argv, data=sql, environ_update=environ)
         if rc != 0:
             self.module.fail_json(msg="SQL failed: %s" % err.strip(), actions=self.actions)
         return [line for line in out.split("\n") if line != ""]
@@ -194,9 +201,37 @@ class MariaDB(Base):
                 found.add((target, priv, bool(grant_option)))
         return found
 
-    def apply(self, databases, users, grants, admin_password, system_dbs, system_users):
+    def connect(self, admin_password):
         if "MariaDB" not in self.query("SELECT VERSION();")[0]:
-            self.module.fail_json(msg="Only MariaDB is supported, not Oracle MySQL")
+            self.module.fail_json(msg="Engine mariadb requires MariaDB, use engine mysql for Oracle MySQL")
+
+    def fetch_accounts(self):
+        accounts = {}
+        for row in self.query("SELECT User, Host, plugin, authentication_string, Password, is_role FROM mysql.user;"):
+            user, host, plugin, auth, password, is_role = (row.split("\t") + [""] * 6)[:6]
+            if is_role != "Y":
+                accounts[(user, host)] = (plugin, auth or password)
+        return accounts
+
+    def create_sql(self, account, password):
+        return "CREATE USER %s IDENTIFIED BY PASSWORD '%s';" % (account, self.hashed(password))
+
+    def alter_sql(self, account, password):
+        return "ALTER USER %s IDENTIFIED BY PASSWORD '%s';" % (account, self.hashed(password))
+
+    def password_ok(self, current, password):
+        return current == ("mysql_native_password", self.hashed(password))
+
+    def admin_password_step(self, admin_password, accounts):
+        digest = self.hashed(admin_password)
+        shown = "\n".join(self.query("SHOW CREATE USER 'root'@'localhost';"))
+        if digest not in shown:
+            self.change("Change password: root@localhost",
+                        "ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket "
+                        "OR mysql_native_password USING '%s';" % digest)
+
+    def apply(self, databases, users, grants, admin_password, system_dbs, system_users):
+        self.connect(admin_password)
 
         existing = {}
         for row in self.query("SELECT SCHEMA_NAME, DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME "
@@ -216,11 +251,7 @@ class MariaDB(Base):
                   or opts.get("collation", existing[name][1]) != existing[name][1]):
                 self.change("Alter database: %s" % name, "ALTER DATABASE %s%s;" % (self.ident(name), clause))
 
-        accounts = {}
-        for row in self.query("SELECT User, Host, plugin, authentication_string, Password, is_role FROM mysql.user;"):
-            user, host, plugin, auth, password, is_role = (row.split("\t") + [""] * 6)[:6]
-            if is_role != "Y":
-                accounts[(user, host)] = (plugin, auth or password)
+        accounts = self.fetch_accounts()
 
         for (user, host) in sorted(accounts):
             if user == "root" or user in system_users or user in self.behavior["protected_users"]:
@@ -238,14 +269,13 @@ class MariaDB(Base):
 
         for name, spec in users.items():
             account = self.account(name, spec["host"])
-            digest = self.hashed(spec["password"])
             current = accounts.get((name, spec["host"]))
             if current is None:
                 self.change("Create user: %s@%s" % (name, spec["host"]),
-                            "CREATE USER %s IDENTIFIED BY PASSWORD '%s';" % (account, digest))
-            elif self.behavior["update_passwords"] and current != ("mysql_native_password", digest):
+                            self.create_sql(account, spec["password"]))
+            elif self.behavior["update_passwords"] and not self.password_ok(current, spec["password"]):
                 self.change("Change password: %s@%s" % (name, spec["host"]),
-                            "ALTER USER %s IDENTIFIED BY PASSWORD '%s';" % (account, digest))
+                            self.alter_sql(account, spec["password"]))
 
             wanted = set()
             for db, privs in grants.get(name, {}).items():
@@ -262,12 +292,105 @@ class MariaDB(Base):
                 self.change("Set permissions: %s@%s" % (name, spec["host"]), sql)
 
         if admin_password and self.behavior["update_passwords"]:
-            digest = self.hashed(admin_password)
-            shown = "\n".join(self.query("SHOW CREATE USER 'root'@'localhost';"))
-            if digest not in shown:
-                self.change("Change password: root@localhost",
-                            "ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket "
-                            "OR mysql_native_password USING '%s';" % digest)
+            self.admin_password_step(admin_password, accounts)
+
+
+CRYPT_ALPHABET = b"./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def crypt_b64(b2, b1, b0, count):
+    word = (b2 << 16) | (b1 << 8) | b0
+    out = bytearray()
+    for _ in range(count):
+        out.append(CRYPT_ALPHABET[word & 0x3F])
+        word >>= 6
+    return bytes(out)
+
+
+def sha256_crypt(password, salt, rounds=5000):
+    first = hashlib.sha256(password + salt + password).digest()
+    state = hashlib.sha256(password + salt)
+    remaining = len(password)
+    while remaining > 32:
+        state.update(first)
+        remaining -= 32
+    state.update(first[:remaining])
+    bits = len(password)
+    while bits:
+        state.update(first if bits & 1 else password)
+        bits >>= 1
+    digest = state.digest()
+    p_hash = hashlib.sha256(password * len(password)).digest()
+    p_bytes = (p_hash * (len(password) // 32 + 1))[:len(password)]
+    s_hash = hashlib.sha256(salt * (16 + digest[0])).digest()
+    s_bytes = (s_hash * (len(salt) // 32 + 1))[:len(salt)]
+    for index in range(rounds):
+        step = hashlib.sha256()
+        step.update(p_bytes if index & 1 else digest)
+        if index % 3:
+            step.update(s_bytes)
+        if index % 7:
+            step.update(p_bytes)
+        step.update(digest if index & 1 else p_bytes)
+        digest = step.digest()
+    out = bytearray()
+    for a, b, c in ((0, 10, 20), (21, 1, 11), (12, 22, 2), (3, 13, 23), (24, 4, 14),
+                    (15, 25, 5), (6, 16, 26), (27, 7, 17), (18, 28, 8), (9, 19, 29)):
+        out += crypt_b64(digest[a], digest[b], digest[c], 4)
+    out += crypt_b64(0, digest[31], digest[30], 3)
+    return bytes(out)
+
+
+class MySQL(MariaDB):
+    def __init__(self, module):
+        Base.__init__(self, module)
+        self.binary = module.get_bin_path("mysql", required=True)
+
+    def query(self, sql, db=None):
+        prefix = "SET SESSION sql_mode = REPLACE(@@SESSION.sql_mode, 'NO_BACKSLASH_ESCAPES', '');"
+        return self.run([self.binary, "--batch", "--raw", "--skip-column-names", "--user=root"], prefix + sql)
+
+    @staticmethod
+    def literal(value):
+        return "'%s'" % value.replace("\\", "\\\\").replace("'", "''")
+
+    def connect(self, admin_password):
+        rc, out, err = self.module.run_command([self.binary, "--batch", "--skip-column-names", "--user=root"],
+                                               data="SELECT VERSION();", environ_update={"LC_ALL": "C.UTF-8"})
+        if rc != 0 and admin_password:
+            self.extra_env = {"MYSQL_PWD": admin_password}
+        elif rc != 0:
+            self.module.fail_json(msg="Cannot connect as root: %s" % err.strip())
+        if "MariaDB" in self.query("SELECT VERSION();")[0]:
+            self.module.fail_json(msg="Engine mysql requires Oracle MySQL, use engine mariadb for MariaDB")
+
+    def fetch_accounts(self):
+        accounts = {}
+        for row in self.query("SELECT User, Host, plugin, HEX(authentication_string), account_locked FROM mysql.user;"):
+            user, host, plugin, auth, locked = (row.split("\t") + [""] * 5)[:5]
+            if locked != "Y":
+                accounts[(user, host)] = (plugin, auth)
+        return accounts
+
+    def create_sql(self, account, password):
+        return "CREATE USER %s IDENTIFIED WITH caching_sha2_password BY %s;" % (account, self.literal(password))
+
+    def alter_sql(self, account, password):
+        return "ALTER USER %s IDENTIFIED WITH caching_sha2_password BY %s;" % (account, self.literal(password))
+
+    def password_ok(self, current, password):
+        plugin, hexed = current
+        if plugin != "caching_sha2_password" or not hexed:
+            return False
+        stored = bytes.fromhex(hexed)
+        if not stored.startswith(b"$A$005$") or len(stored) != 70:
+            return False
+        return sha256_crypt(password.encode("utf-8"), stored[7:27]) == stored[27:]
+
+    def admin_password_step(self, admin_password, accounts):
+        current = accounts.get(("root", "localhost"))
+        if current is None or not self.password_ok(current, admin_password):
+            self.change("Change password: root@localhost", self.alter_sql("'root'@'localhost'", admin_password))
 
 
 def scram(password, salt=None, iterations=4096):
@@ -465,7 +588,7 @@ class Postgres(Base):
 def main():
     module = AnsibleModule(
         argument_spec=dict(
-            engine=dict(type="str", required=True, choices=["mariadb", "postgres"]),
+            engine=dict(type="str", required=True, choices=["mariadb", "mysql", "postgres"]),
             config=dict(type="dict", required=True),
             env_values=dict(type="dict", default={}),
         ),
@@ -478,7 +601,7 @@ def main():
         module.fail_json(msg=str(error))
     except (AttributeError, TypeError):
         module.fail_json(msg="Configuration has an invalid structure")
-    server = (MariaDB if module.params["engine"] == "mariadb" else Postgres)(module)
+    server = {"mariadb": MariaDB, "mysql": MySQL, "postgres": Postgres}[module.params["engine"]](module)
     server.behavior = behavior
     server.apply(*parsed)
     module.exit_json(changed=bool(server.actions), actions=server.actions)

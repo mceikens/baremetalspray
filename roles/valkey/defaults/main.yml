@@ -1,0 +1,3 @@
+---
+valkey_package_names: [valkey-server, valkey]
+valkey_major_parts: 1

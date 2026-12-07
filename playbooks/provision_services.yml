@@ -8,11 +8,15 @@
     servers_dir: "{{ inventory_dir }}/servers"
     server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
     provision_roles:
-      mysql: mariadb
+      mysql: mysql
       mariadb: mariadb
       postgre: postgresql
       postgres: postgresql
       postgresql: postgresql
+      redis: redis
+      valkey: valkey
+      dragonflydb: dragonflydb
+      dragonfly: dragonflydb
 
   tasks:
     - name: Find provisioning files

@@ -1,0 +1,30 @@
+---
+- name: Vendor repositories exist for apt systems only
+  ansible.builtin.assert:
+    that: not (library_config.vendor_repo | default(false) | bool) or server_config.package_manager == 'apt'
+    fail_msg: "apache2: vendor_repo is only supported on apt based systems"
+
+- name: Set up the Apache repository
+  ansible.builtin.include_tasks:
+    file: repo_apt.yml
+  when: library_config.vendor_repo | default(false) | bool
+
+- name: Install Apache
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ 'apache2' if server_config.package_manager == 'apt' else 'httpd' }}"
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+
+- name: Manage Apache modules
+  ansible.builtin.include_tasks:
+    file: modules.yml
+  when: library_config.modules | default([]) | length > 0
+
+- name: Start and enable Apache
+  ansible.builtin.service:
+    name: "{{ 'apache2' if server_config.package_manager == 'apt' else 'httpd' }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode

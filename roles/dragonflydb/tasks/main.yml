@@ -1,0 +1,67 @@
+---
+- name: Set up the DragonflyDB repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: library_config.vendor_repo | default(true) | bool
+
+- name: Install DragonflyDB
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: dragonfly
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+
+- name: Create the configuration and data directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: dragonfly
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/dragonfly, owner: root, mode: "0750"}
+    - {path: "{{ dragonflydb_data_dir }}", owner: dragonfly, mode: "0750"}
+  when: not ansible_check_mode
+
+- name: Let the service read the flag file
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/dragonfly.service.d/baremetalspray.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart={{ dragonflydb_binary }} --flagfile={{ dragonflydb_conf_file }}
+  register: dragonflydb_unit
+  when: not ansible_check_mode
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when:
+    - not ansible_check_mode
+    - dragonflydb_unit.changed | default(false)
+
+- name: Prepare the ACL file
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.kvstore
+    tasks_from: acl
+  vars:
+    kv_service: dragonfly
+    kv_conf_file: "{{ dragonflydb_conf_file }}"
+    kv_conf_create: true
+    kv_acl_file: "{{ library_config.acl_file | default(dragonflydb_data_dir ~ '/users.acl') }}"
+    kv_acl_regexp: '^--aclfile='
+    kv_acl_line: "--aclfile={{ library_config.acl_file | default(dragonflydb_data_dir ~ '/users.acl') }}"
+    kv_owner: dragonfly
+    kv_group: dragonfly
+  when: not ansible_check_mode
+
+- name: Start and enable DragonflyDB
+  ansible.builtin.service:
+    name: dragonfly
+    state: started
+    enabled: true
+  when: not ansible_check_mode

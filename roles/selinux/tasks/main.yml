@@ -1,0 +1,124 @@
+---
+- name: Validate SELinux settings
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - selinux_state in ['enforcing', 'permissive', 'disabled']
+      - selinux_booleans is mapping
+      - selinux_ports is sequence and selinux_ports is not string
+      - selinux_fcontexts is sequence and selinux_fcontexts is not string
+    fail_msg: "selinux: only for RedHat family; state must be enforcing, permissive or disabled"
+
+- name: Validate SELinux entries
+  ansible.builtin.assert:
+    that:
+      - item.port | string is match('^[0-9]+([-][0-9]+)?\Z')
+      - item.proto in ['tcp', 'udp']
+      - item.type is match('^[A-Za-z0-9_]+\Z')
+    fail_msg: "Invalid SELinux port entry {{ item }}: needs port, proto and type"
+  loop: "{{ selinux_ports }}"
+
+- name: Validate SELinux file contexts
+  ansible.builtin.assert:
+    that:
+      - item.path is match('^/[^\x27\n]*\Z')
+      - item.type is match('^[A-Za-z0-9_]+\Z')
+    fail_msg: "Invalid SELinux file context {{ item }}: needs absolute path and type"
+  loop: "{{ selinux_fcontexts }}"
+
+- name: Install SELinux tools
+  ansible.builtin.package:
+    name: [libselinux-utils, policycoreutils, policycoreutils-python-utils]
+    state: present
+
+- name: Read current SELinux mode
+  ansible.builtin.command:
+    argv: [getenforce]
+  register: selinux_mode
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to switch SELinux on from disabled
+  ansible.builtin.assert:
+    that: selinux_mode.stdout != 'Disabled' or selinux_state == 'disabled'
+    fail_msg: "SELinux is disabled. Enabling it needs a reboot and a full relabel, do that manually first."
+
+- name: Persist SELinux mode
+  ansible.builtin.lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: "SELINUX={{ selinux_state }}"
+
+- name: Set runtime SELinux mode
+  ansible.builtin.command:
+    argv: [setenforce, "{{ '1' if selinux_state == 'enforcing' else '0' }}"]
+  when:
+    - selinux_mode.stdout != 'Disabled'
+    - selinux_mode.stdout | lower != selinux_state | replace('disabled', 'permissive')
+
+- name: Note that disabling needs a reboot
+  ansible.builtin.debug:
+    msg: "SELinux is permissive now and fully disabled after the next reboot."
+  when: selinux_state == 'disabled' and selinux_mode.stdout != 'Disabled'
+
+- name: Read SELinux booleans
+  ansible.builtin.command:
+    argv: [getsebool, "{{ item.key }}"]
+  loop: "{{ selinux_booleans | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: selinux_bool_state
+  changed_when: false
+  check_mode: false
+
+- name: Set SELinux booleans
+  ansible.builtin.command:
+    argv: [setsebool, -P, "{{ item.item.key }}", "{{ 'on' if item.item.value | bool else 'off' }}"]
+  loop: "{{ selinux_bool_state.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.stdout.split()[-1] != ('on' if item.item.value | bool else 'off')
+
+- name: Read local SELinux port labels
+  ansible.builtin.command:
+    argv: [semanage, port, -E]
+  register: selinux_port_state
+  changed_when: false
+  check_mode: false
+
+- name: Label ports
+  ansible.builtin.shell:
+    cmd: "semanage port -a -t {{ item.type }} -p {{ item.proto }} {{ item.port }} || semanage port -m -t {{ item.type }} -p {{ item.proto }} {{ item.port }}"
+    executable: /bin/bash
+  loop: "{{ selinux_ports }}"
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto }} {{ item.type }}"
+  when: "('port -a -t ' ~ item.type ~ ' -p ' ~ item.proto ~ ' ' ~ item.port) not in selinux_port_state.stdout_lines"
+
+- name: Read local SELinux file contexts
+  ansible.builtin.command:
+    argv: [semanage, fcontext, -E]
+  register: selinux_fcontext_state
+  changed_when: false
+  check_mode: false
+
+- name: Label file paths
+  ansible.builtin.shell:
+    cmd: >-
+      semanage fcontext -a -t {{ item.type }} '{{ item.path }}'
+      || semanage fcontext -m -t {{ item.type }} '{{ item.path }}'
+    executable: /bin/bash
+  loop: "{{ selinux_fcontexts }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.type }}"
+  when: "('fcontext -a -t ' ~ item.type ~ \" '\" ~ item.path ~ \"'\") not in selinux_fcontext_state.stdout_lines"
+  register: selinux_fcontext_set
+
+- name: Apply file contexts
+  ansible.builtin.command:
+    argv: [restorecon, -R, "{{ item.item.restore_path | default(item.item.path | regex_replace('\\(.*$', '')) }}"]
+  loop: "{{ selinux_fcontext_set.results | selectattr('changed') | list }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  register: selinux_restorecon
+  failed_when: selinux_restorecon.rc != 0 and 'No such file' not in selinux_restorecon.stderr

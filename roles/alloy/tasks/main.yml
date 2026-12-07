@@ -1,0 +1,20 @@
+---
+- name: Set up the Grafana repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: library_config.vendor_repo | default(true) | bool
+
+- name: Install Alloy package
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: alloy
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+
+- name: Start and enable Alloy service
+  ansible.builtin.service:
+    name: alloy
+    state: started
+    enabled: true
+  when: not ansible_check_mode

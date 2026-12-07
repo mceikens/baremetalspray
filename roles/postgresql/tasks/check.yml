@@ -1,0 +1,8 @@
+---
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    package_names: "{{ ['postgresql-' ~ postgresql_major, 'postgresql-server', 'postgresql' ~ postgresql_major ~ '-server'] }}"
+    package_major_parts: "{{ postgresql_major_parts }}"

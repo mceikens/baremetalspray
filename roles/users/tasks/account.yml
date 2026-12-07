@@ -1,0 +1,49 @@
+---
+- name: Derive account settings
+  ansible.builtin.set_fact:
+    users_name: "{{ users_account.key }}"
+    users_spec: "{{ users_account.value | default({}, true) }}"
+
+- name: Remove the account
+  ansible.builtin.user:
+    name: "{{ users_name }}"
+    state: absent
+    remove: "{{ users_spec.remove_home | default(false) | bool }}"
+  when: users_spec.state | default('present') == 'absent'
+
+- name: Create or update the account
+  ansible.builtin.user:
+    name: "{{ users_name }}"
+    uid: "{{ users_spec.uid | default(omit) }}"
+    comment: "{{ users_spec.comment | default(omit) }}"
+    shell: "{{ users_spec.shell | default(omit) }}"
+    group: "{{ users_spec.group | default(omit) }}"
+    groups: "{{ ((users_spec.groups | default([])) + ([users_admin_group] if users_spec.admin | default(false) | bool else [])) | unique }}"
+    append: true
+    home: "{{ users_spec.home | default(omit) }}"
+    create_home: "{{ users_spec.create_home | default(true) | bool }}"
+    system: "{{ users_spec.system | default(false) | bool }}"
+    password_lock: "{{ users_spec.locked | default(omit) }}"
+    state: present
+  register: users_result
+  when: users_spec.state | default('present') == 'present'
+
+- name: Set the password
+  ansible.builtin.include_tasks:
+    file: password.yml
+  when:
+    - users_spec.state | default('present') == 'present'
+    - users_spec.password is defined
+    - library_config.update_passwords | default(true) | bool or users_result.changed
+
+- name: Install the SSH keys
+  ansible.builtin.include_tasks:
+    file: ssh.yml
+  when:
+    - users_spec.state | default('present') == 'present'
+    - users_spec.ssh_keys is defined
+    - users_result.home is defined
+
+- name: Manage the sudo rule
+  ansible.builtin.include_tasks:
+    file: sudo.yml

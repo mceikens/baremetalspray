@@ -1,0 +1,15 @@
+---
+- name: Prerequisites for deb822_repository
+  ansible.builtin.apt:
+    name: [python3-debian, ca-certificates, gnupg]
+    state: present
+    update_cache: true
+
+- name: Set up Redis apt repository
+  ansible.builtin.deb822_repository:
+    name: redis
+    types: [deb]
+    uris: https://packages.redis.io/deb
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [main]
+    signed_by: https://packages.redis.io/gpg

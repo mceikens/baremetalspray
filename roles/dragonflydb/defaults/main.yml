@@ -1,0 +1,6 @@
+---
+dragonflydb_package_names: [dragonfly]
+dragonflydb_major_parts: 1
+dragonflydb_conf_file: /etc/dragonfly/dragonfly.conf
+dragonflydb_data_dir: /var/lib/dragonfly
+dragonflydb_binary: /usr/bin/dragonfly

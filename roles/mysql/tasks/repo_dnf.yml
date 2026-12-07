@@ -1,0 +1,9 @@
+---
+- name: Set up MySQL dnf repository
+  ansible.builtin.yum_repository:
+    name: mysql-community
+    description: "MySQL {{ mysql_series }} community"
+    baseurl: "{{ mysql_dnf_baseurl }}"
+    gpgcheck: true
+    gpgkey: "{{ mysql_gpg_key }}"
+    module_hotfixes: true

@@ -1,0 +1,60 @@
+---
+- name: "Collect compose files in {{ compose_dir }}"
+  ansible.builtin.find:
+    paths: "{{ compose_dir }}"
+    patterns: ["compose*.y*ml", "docker-compose*.y*ml", ".env", "*.env"]
+    hidden: true
+    get_checksum: true
+  register: compose_files
+
+- name: Calculate current state
+  ansible.builtin.set_fact:
+    compose_stamp: "{{ compose_stamp_source | to_json | hash('sha256') }}"
+    compose_stamp_path: "{{ config_state_dir }}/compose/{{ compose_dir | hash('sha1') }}.sha256"
+  vars:
+    compose_stamp_source:
+      - "{{ compose_files.files | sort(attribute='path') | map(attribute='path') | zip(compose_files.files | sort(attribute='path') | map(attribute='checksum')) | list }}"
+      - "{{ rollout.value.docker_compose_rollout_behavior }}"
+
+- name: Check last successful state
+  ansible.builtin.stat:
+    path: "{{ compose_stamp_path }}"
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: compose_stamp_file
+
+- name: "Execute rollout in {{ compose_dir }}"
+  when: >-
+    config_compose_force_rollout | bool
+    or compose_stamp_file.stat.checksum | default('') != (compose_stamp ~ '\n') | hash('sha256')
+  block:
+    - name: Remove old stamp
+      ansible.builtin.file:
+        path: "{{ compose_stamp_path }}"
+        state: absent
+
+    - name: Validate compose files before touching running services
+      ansible.builtin.command:
+        argv: [docker, compose, config, -q]
+        chdir: "{{ compose_dir }}"
+      changed_when: false
+      when: config_compose_validate | bool
+
+    - name: Run commands one after another
+      ansible.builtin.include_tasks:
+        file: compose_command.yml
+      loop: "{{ rollout.value.docker_compose_rollout_behavior }}"
+      loop_control:
+        loop_var: compose_command
+
+    - name: Create stamp directory
+      ansible.builtin.file:
+        path: "{{ config_state_dir }}/compose"
+        state: directory
+        mode: "0755"
+
+    - name: Save successful state
+      ansible.builtin.copy:
+        dest: "{{ compose_stamp_path }}"
+        content: "{{ compose_stamp }}\n"
+        mode: "0644"

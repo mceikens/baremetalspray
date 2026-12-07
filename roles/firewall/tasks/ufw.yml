@@ -1,0 +1,85 @@
+---
+- name: Install ufw
+  ansible.builtin.package:
+    name: ufw
+    state: present
+
+- name: Build the wanted rule list
+  ansible.builtin.set_fact:
+    firewall_wanted: >-
+      {%- set out = [] -%}
+      {%- if firewall_allow_ssh -%}{%- set _ = out.append('ufw allow ' ~ firewall_ssh_port ~ '/tcp') -%}{%- endif -%}
+      {%- for r in firewall_rules -%}
+      {%- set proto = r.proto | default('') -%}
+      {%- set port = (r.port | string).replace('-', ':') -%}
+      {%- if r.source is defined and r.source != '' -%}
+      {%- set _ = out.append('ufw ' ~ r.action | default('allow') ~ ' from ' ~ r.source ~ ' to any port ' ~ port ~ ((' proto ' ~ proto) if proto else '')) -%}
+      {%- else -%}
+      {%- set _ = out.append('ufw ' ~ r.action | default('allow') ~ ' ' ~ port ~ (('/' ~ proto) if proto else '')) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out | unique | list }}
+
+- name: Set default incoming policy
+  ansible.builtin.lineinfile:
+    path: /etc/default/ufw
+    regexp: '^DEFAULT_INPUT_POLICY='
+    line: 'DEFAULT_INPUT_POLICY="{{ {"deny": "DROP", "reject": "REJECT", "allow": "ACCEPT"}[library_config.default_incoming | default("deny")] }}"'
+  register: firewall_in_policy
+
+- name: Set default outgoing policy
+  ansible.builtin.lineinfile:
+    path: /etc/default/ufw
+    regexp: '^DEFAULT_OUTPUT_POLICY='
+    line: 'DEFAULT_OUTPUT_POLICY="{{ {"deny": "DROP", "reject": "REJECT", "allow": "ACCEPT"}[library_config.default_outgoing | default("allow")] }}"'
+  register: firewall_out_policy
+
+- name: Add wanted rules
+  ansible.builtin.command:
+    argv: "{{ item.split() }}"
+  loop: "{{ firewall_wanted }}"
+  register: firewall_added
+  changed_when: "'Skipping' not in firewall_added.stdout"
+
+- name: List existing rules
+  ansible.builtin.command:
+    argv: [ufw, show, added]
+  register: firewall_existing
+  changed_when: false
+  check_mode: false
+
+- name: Remove rules that are not listed
+  ansible.builtin.command:
+    argv: "{{ ['ufw', '--force', 'delete'] + item.split()[1:] }}"
+  loop: "{{ firewall_existing.stdout_lines | select('match', '^ufw ') | difference(firewall_wanted) | list }}"
+  register: firewall_removed
+  when: firewall_remove_unlisted
+
+- name: Read ufw state
+  ansible.builtin.command:
+    argv: [ufw, status]
+  register: firewall_status
+  changed_when: false
+  check_mode: false
+
+- name: Enable ufw
+  ansible.builtin.command:
+    argv: [ufw, --force, enable]
+  when:
+    - library_config.enabled | default(true) | bool
+    - "'Status: active' not in firewall_status.stdout"
+
+- name: Disable ufw
+  ansible.builtin.command:
+    argv: [ufw, disable]
+  when:
+    - not (library_config.enabled | default(true) | bool)
+    - "'Status: active' in firewall_status.stdout"
+
+- name: Reload ufw after changes
+  ansible.builtin.command:
+    argv: [ufw, reload]
+  when:
+    - library_config.enabled | default(true) | bool
+    - "'Status: active' in firewall_status.stdout"
+    - firewall_in_policy is changed or firewall_out_policy is changed or firewall_added.changed or (firewall_removed.changed | default(false))

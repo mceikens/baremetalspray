@@ -1,0 +1,3 @@
+---
+- name: Nothing to compare
+  ansible.builtin.meta: noop

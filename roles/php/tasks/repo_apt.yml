@@ -1,0 +1,24 @@
+---
+- name: Prerequisites for deb822_repository
+  ansible.builtin.apt:
+    name: [python3-debian, ca-certificates, gnupg]
+    state: present
+    update_cache: true
+
+- name: Set up the PHP apt repository
+  ansible.builtin.deb822_repository:
+    name: php
+    types: [deb]
+    uris: "{{ php_apt_ppa_url if ansible_facts['distribution'] == 'Ubuntu' else php_apt_sury_url }}"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [main]
+    signed_by: "{{ php_apt_ppa_key if ansible_facts['distribution'] == 'Ubuntu' else php_apt_sury_key }}"
+
+- name: Prefer the PHP repository over distribution packages
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/99php
+    mode: "0644"
+    content: |
+      Package: php*
+      Pin: origin {{ 'ppa.launchpadcontent.net' if ansible_facts['distribution'] == 'Ubuntu' else 'packages.sury.org' }}
+      Pin-Priority: 900

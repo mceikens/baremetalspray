@@ -1,0 +1,41 @@
+---
+- name: Derive names
+  ansible.builtin.set_fact:
+    postgresql_package: "{{ ('postgresql' ~ postgresql_major ~ '-server') if postgresql_vendor | bool else 'postgresql-server' }}"
+    postgresql_service: "{{ ('postgresql-' ~ postgresql_major) if postgresql_vendor | bool else 'postgresql' }}"
+    postgresql_data_dir: "{{ ('/var/lib/pgsql/' ~ postgresql_major ~ '/data') if postgresql_vendor | bool else '/var/lib/pgsql/data' }}"
+    postgresql_initdb: "{{ ('/usr/pgsql-' ~ postgresql_major ~ '/bin/postgresql-' ~ postgresql_major ~ '-setup') if postgresql_vendor | bool else '/usr/bin/postgresql-setup' }}"
+
+- name: Select the distribution module stream
+  ansible.builtin.dnf:
+    name: "@postgresql:{{ postgresql_major }}"
+    state: present
+  when: not postgresql_vendor | bool
+
+- name: Disable the distribution module so that PGDG packages are used
+  ansible.builtin.command:
+    argv: [dnf, -qy, module, disable, postgresql]
+  register: postgresql_module_disable
+  changed_when: "'Disabling modules' in postgresql_module_disable.stdout"
+  when: postgresql_vendor | bool
+
+- name: Install the server package
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ postgresql_package }}"
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+
+- name: Check for an initialised data directory
+  ansible.builtin.stat:
+    path: "{{ postgresql_data_dir }}/PG_VERSION"
+  register: postgresql_initialised
+
+- name: Initialise the database cluster
+  ansible.builtin.command:
+    argv: ["{{ postgresql_initdb }}", --initdb]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - not postgresql_initialised.stat.exists

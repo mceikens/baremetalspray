@@ -1,0 +1,55 @@
+---
+- name: Validate the structure of the users library
+  ansible.builtin.assert:
+    that:
+      - library_config is mapping
+      - library_config.keys() | list | difference(users_library_keys) | length == 0
+      - (library_config.groups | default({})) is mapping
+      - (library_config.accounts | default({})) is mapping
+    fail_msg: "users: allowed keys are {{ users_library_keys | join(', ') }}, 'groups' and 'accounts' must be mappings"
+
+- name: Validate groups
+  ansible.builtin.assert:
+    that:
+      - item.key is match(users_name_pattern)
+      - (item.value | default({}, true)) is mapping
+      - (item.value | default({}, true)).keys() | list | difference(['gid', 'system']) | length == 0
+    fail_msg: "users: invalid group {{ item.key }}"
+  loop: "{{ library_config.groups | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Validate accounts
+  ansible.builtin.assert:
+    that:
+      - item.key is match(users_name_pattern)
+      - (item.value | default({}, true)) is mapping
+      - (item.value | default({}, true)).keys() | list | difference(users_account_keys) | length == 0
+      - (item.value | default({}, true)).state | default('present') in ['present', 'absent']
+      - (item.value | default({}, true)).groups | default([]) is sequence
+      - (item.value | default({}, true)).groups | default([]) is not string
+      - (item.value | default({}, true)).ssh_keys | default([]) is sequence
+      - (item.value | default({}, true)).ssh_keys | default([]) is not string
+      - (item.value | default({}, true)).ssh_keys | default([]) | reject('match', users_ssh_key_pattern) | list | length == 0
+      - not ((item.value | default({}, true)).password is defined and (item.value | default({}, true)).locked | default(false) | bool)
+      - (item.value | default({}, true)).password is not defined
+        or ((item.value | default({}, true)).password is mapping
+            and (item.value | default({}, true)).password.keys() | list | difference(users_password_keys) | length == 0
+            and (item.value | default({}, true)).password.keys() | list | length == 1)
+      - item.key != 'root' or ((item.value | default({}, true)).state | default('present')) == 'present'
+      - (item.value | default({}, true)).uid | default(1000) | string is match('^[0-9]+$')
+      - item.key == 'root' or (item.value | default({}, true)).uid | default(1000) | int != 0
+    fail_msg: >-
+      users: invalid account {{ item.key }}. Allowed keys: {{ users_account_keys | join(', ') }}.
+      Check names, ssh_keys, that password and locked are not combined and that exactly one password source is given
+  loop: "{{ library_config.accounts | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Never remove the account Ansible connects with
+  ansible.builtin.assert:
+    that: >-
+      not (library_config.accounts | default({}) | dict2items
+           | selectattr('key', 'eq', ansible_facts['user_id']) | selectattr('value.state', 'defined')
+           | selectattr('value.state', 'eq', 'absent') | list | length > 0)
+    fail_msg: "users: the account used for this connection ({{ ansible_facts['user_id'] }}) cannot be removed"

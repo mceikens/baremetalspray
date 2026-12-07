@@ -1,0 +1,21 @@
+---
+- name: Modules are managed with a2enmod on apt based systems only
+  ansible.builtin.assert:
+    that: server_config.package_manager == 'apt'
+    fail_msg: "apache2: 'modules' is only supported on apt based systems, install mod_* packages and use configuration files on dnf based systems"
+
+- name: Enable modules
+  ansible.builtin.command:
+    argv: [a2enmod, "{{ item }}"]
+    creates: "/etc/apache2/mods-enabled/{{ item }}.load"
+  loop: "{{ library_config.modules }}"
+  register: apache2_modules
+  when: not ansible_check_mode
+
+- name: Restart Apache after enabling modules
+  ansible.builtin.service:
+    name: apache2
+    state: restarted
+  when:
+    - not ansible_check_mode
+    - apache2_modules.changed

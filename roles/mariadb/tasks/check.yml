@@ -1,4 +1,10 @@
 ---
+- name: MySQL and MariaDB cannot share a host
+  ansible.builtin.assert:
+    that: "'mariadb' not in server_libraries or 'mysql' not in server_libraries"
+    fail_msg: "mysql and mariadb both use the same data directory and port, configure only one of them"
+  when: server_libraries is defined
+
 - name: Check version and approvals
   ansible.builtin.include_role:
     name: mceikens.baremetalspray.package

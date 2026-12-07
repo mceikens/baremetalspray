@@ -1,7 +1,7 @@
 ---
 - name: "Install package with dnf: {{ package_name }}"
   ansible.builtin.dnf:
-    name: "{{ package_name }}-{{ package_version }}{{ '-*' if package_version.split('.') | length >= 3 else '.*' }}"
+    name: "{{ package_name }}-{{ package_version }}{{ '' if '-' in package_version else ('-*' if package_version.split('.') | length >= 3 else '.*') }}"
     state: present
     update_cache: true
     allow_downgrade: "{{ package_downgrade | bool }}"

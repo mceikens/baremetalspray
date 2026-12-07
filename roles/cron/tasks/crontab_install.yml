@@ -1,0 +1,52 @@
+---
+- name: "Read wanted crontab: {{ cron_user }}"
+  ansible.builtin.set_fact:
+    cron_wanted: "{{ lookup('ansible.builtin.file', cron_source_dir ~ '/' ~ cron_user, rstrip=true) }}"
+
+- name: "Read current crontab: {{ cron_user }}"
+  ansible.builtin.command:
+    argv: [crontab, -l, -u, "{{ cron_user }}"]
+  register: cron_current
+  changed_when: false
+  check_mode: false
+  failed_when: cron_current.rc != 0 and 'no crontab for' not in cron_current.stderr
+
+- name: Check whether the user is already managed
+  ansible.builtin.stat:
+    path: "{{ cron_state_dir }}/{{ cron_user }}"
+  register: cron_marker
+
+- name: Back up the crontab that existed before
+  ansible.builtin.copy:
+    dest: "{{ cron_state_dir }}/{{ cron_user }}.orig"
+    content: "{{ cron_current.stdout }}\n"
+    mode: "0600"
+    force: false
+  when:
+    - not cron_marker.stat.exists
+    - cron_current.rc == 0
+
+- name: Stage new crontab
+  ansible.builtin.copy:
+    dest: "{{ cron_state_dir }}/{{ cron_user }}.new"
+    content: "{{ cron_wanted }}\n"
+    mode: "0600"
+  changed_when: false
+
+- name: "Install crontab: {{ cron_user }}"
+  ansible.builtin.command:
+    argv: [crontab, -u, "{{ cron_user }}", "{{ cron_state_dir }}/{{ cron_user }}.new"]
+  when: cron_current.rc != 0 or cron_current.stdout.rstrip() != cron_wanted
+  changed_when: true
+
+- name: Remember managed crontab
+  ansible.builtin.copy:
+    dest: "{{ cron_state_dir }}/{{ cron_user }}"
+    content: "{{ cron_wanted }}\n"
+    mode: "0600"
+
+- name: Remove staged file
+  ansible.builtin.file:
+    path: "{{ cron_state_dir }}/{{ cron_user }}.new"
+    state: absent
+  changed_when: false

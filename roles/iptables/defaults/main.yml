@@ -1,0 +1,3 @@
+---
+iptables_package: "{{ 'iptables-persistent' if server_config.package_manager == 'apt' else 'iptables-services' }}"
+iptables_service: "{{ 'netfilter-persistent' if server_config.package_manager == 'apt' else 'iptables' }}"

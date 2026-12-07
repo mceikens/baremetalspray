@@ -1,0 +1,12 @@
+---
+- name: Download the DragonflyDB signing key
+  ansible.builtin.get_url:
+    url: https://packages.dragonflydb.io/pgp-key.public
+    dest: /usr/share/keyrings/dragonfly-keyring.public
+    mode: "0644"
+
+- name: Download the DragonflyDB apt source definition
+  ansible.builtin.get_url:
+    url: https://packages.dragonflydb.io/dragonfly.sources
+    dest: /etc/apt/sources.list.d/dragonfly.sources
+    mode: "0644"

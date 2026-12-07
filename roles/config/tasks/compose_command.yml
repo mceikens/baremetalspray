@@ -1,0 +1,6 @@
+---
+- name: "Run command in {{ compose_dir }}: {{ compose_command }}"
+  ansible.builtin.shell:
+    cmd: "{{ compose_command }}"
+    chdir: "{{ compose_dir }}"
+  changed_when: true

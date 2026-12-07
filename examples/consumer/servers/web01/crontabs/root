@@ -1,0 +1,2 @@
+MAILTO=""
+30 3 * * * find /tmp -type f -mtime +7 -delete

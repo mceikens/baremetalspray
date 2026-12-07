@@ -1,0 +1,73 @@
+---
+- name: Install firewalld
+  ansible.builtin.package:
+    name: firewalld
+    state: present
+
+- name: Start and enable firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+
+- name: Build the wanted lists
+  ansible.builtin.set_fact:
+    firewall_zone_args: "{{ ['--zone=' ~ library_config.zone] if library_config.zone is defined else [] }}"
+    firewall_wanted_ports: >-
+      {%- set out = [] -%}
+      {%- for r in firewall_rules if r.source is not defined or r.source == '' -%}
+      {%- set _ = out.append((r.port | string).replace(':', '-') ~ '/' ~ r.proto) -%}
+      {%- endfor -%}
+      {%- if firewall_allow_ssh and (firewall_ssh_port | string) != '22' -%}{%- set _ = out.append(firewall_ssh_port ~ '/tcp') -%}{%- endif -%}
+      {{ out | unique | list }}
+    firewall_wanted_rich: >-
+      {%- set out = [] -%}
+      {%- for r in firewall_rules if r.source is defined and r.source != '' -%}
+      {%- set family = 'ipv6' if ':' in r.source else 'ipv4' -%}
+      {%- set _ = out.append('rule family="' ~ family ~ '" source address="' ~ r.source ~ '" port port="' ~ (r.port | string).replace(':', '-') ~ '" protocol="' ~ r.proto ~ '" accept') -%}
+      {%- endfor -%}
+      {{ out }}
+    firewall_wanted_services: "{{ (library_config.services | default([])) + (['ssh'] if firewall_allow_ssh and (firewall_ssh_port | string) == '22' else []) }}"
+
+- name: Add ports
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--permanent'] + firewall_zone_args + ['--add-port=' ~ item] }}"
+  loop: "{{ firewall_wanted_ports }}"
+  register: firewall_ports_added
+  changed_when: "'ALREADY_ENABLED' not in firewall_ports_added.stdout ~ firewall_ports_added.stderr"
+
+- name: Add services
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--permanent'] + firewall_zone_args + ['--add-service=' ~ item] }}"
+  loop: "{{ firewall_wanted_services }}"
+  register: firewall_services_added
+  changed_when: "'ALREADY_ENABLED' not in firewall_services_added.stdout ~ firewall_services_added.stderr"
+
+- name: Add rules with a source
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--permanent'] + firewall_zone_args + ['--add-rich-rule=' ~ item] }}"
+  loop: "{{ firewall_wanted_rich }}"
+  register: firewall_rich_added
+  changed_when: "'ALREADY_ENABLED' not in firewall_rich_added.stdout ~ firewall_rich_added.stderr"
+
+- name: List permanent ports
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--permanent'] + firewall_zone_args + ['--list-ports'] }}"
+  register: firewall_existing_ports
+  changed_when: false
+  check_mode: false
+
+- name: Remove ports that are not listed
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--permanent'] + firewall_zone_args + ['--remove-port=' ~ item] }}"
+  loop: "{{ firewall_existing_ports.stdout.split() | difference(firewall_wanted_ports) }}"
+  register: firewall_ports_removed
+  when: firewall_remove_unlisted
+
+- name: Reload firewalld after changes
+  ansible.builtin.command:
+    argv: [firewall-cmd, --reload]
+  when: >-
+    firewall_ports_added.changed or firewall_services_added.changed or firewall_rich_added.changed
+    or (firewall_ports_removed.changed | default(false))

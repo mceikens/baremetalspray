@@ -1,0 +1,61 @@
+---
+- name: Find crontab files of this server
+  ansible.builtin.find:
+    paths: "{{ cron_source_dir }}"
+    file_type: file
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  register: cron_source_files
+
+- name: Collect crontab users
+  ansible.builtin.set_fact:
+    cron_users: "{{ cron_source_files.files | map(attribute='path') | map('basename') | sort }}"
+
+- name: Validate user names
+  ansible.builtin.assert:
+    that: item is match('^[A-Za-z_][A-Za-z0-9_.-]*\Z')
+    fail_msg: "crontabs/{{ item }}: the file name must be a user name"
+  loop: "{{ cron_users }}"
+
+- name: Create crontab state directory
+  ansible.builtin.file:
+    path: "{{ cron_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install user crontabs
+  ansible.builtin.include_tasks:
+    file: crontab_install.yml
+  loop: "{{ cron_users }}"
+  loop_control:
+    loop_var: cron_user
+
+- name: Find managed crontabs
+  ansible.builtin.find:
+    paths: "{{ cron_state_dir }}"
+    file_type: file
+    excludes: ["*.orig", "*.new"]
+  register: cron_managed
+
+- name: Remove crontabs whose file was deleted
+  ansible.builtin.include_tasks:
+    file: crontab_remove.yml
+  loop: "{{ cron_managed.files | map(attribute='path') | map('basename') | difference(cron_users) }}"
+  loop_control:
+    loop_var: cron_user
+  when: library_config.remove_unlisted_crontabs | default(true) | bool
+
+- name: Find files of the former cron.d layout
+  ansible.builtin.find:
+    paths: /etc/cron.d
+    patterns: "{{ cron_legacy_pattern }}"
+  register: cron_legacy
+
+- name: Remove files of the former cron.d layout
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ cron_legacy.files | map(attribute='path') | list }}"

@@ -1,0 +1,20 @@
+---
+- name: Check version and approvals
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+    tasks_from: check
+  vars:
+    package_names: "{{ cron_package_names }}"
+    package_major_parts: "{{ cron_major_parts }}"
+  when: library_config.version is defined
+
+- name: Gather installed packages
+  ansible.builtin.package_facts:
+  when: library_config.version is undefined
+
+- name: Mark cron as outdated if it is not installed
+  ansible.builtin.set_fact:
+    outdated_libs: "{{ outdated_libs | default([]) + [lib_name] }}"
+  when:
+    - library_config.version is undefined
+    - cron_package_names | select('in', ansible_facts.packages) | list | length == 0

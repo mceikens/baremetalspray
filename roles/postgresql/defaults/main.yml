@@ -1,1 +1,8 @@
 ---
+postgresql_major: "{{ library_config.version.split('.')[0] }}"
+postgresql_apt_url: https://apt.postgresql.org/pub/repos/apt
+postgresql_apt_key: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+postgresql_dnf_url: https://download.postgresql.org/pub/repos/yum
+postgresql_dnf_key: https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL
+postgresql_vendor: "{{ library_config.vendor_repo | default(false) | bool }}"
+postgresql_major_parts: 1

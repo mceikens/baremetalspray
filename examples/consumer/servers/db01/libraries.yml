@@ -1,3 +1,6 @@
 mariadb:
   version: "11.8"
   vendor_repo: true
+redis:
+  version: "7.4"
+  vendor_repo: true

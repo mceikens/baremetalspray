@@ -1,0 +1,30 @@
+databases:
+  shop:
+    charset: utf8mb4
+    collation: utf8mb4_unicode_ci
+
+users:
+  root:
+    password:
+      environmentData: DB_ROOT_PASSWORD
+  shop_app:
+    host: "%"
+    password:
+      environmentData: SHOP_DB_PASSWORD
+
+permissions:
+  shop_app:
+    shop:
+      permissions:
+        - SELECT
+        - INSERT
+        - UPDATE
+        - DELETE
+
+behavior:
+  remove_databases: true
+  remove_users: true
+  revoke_permissions: true
+  update_passwords: true
+  protected_databases: []
+  protected_users: []

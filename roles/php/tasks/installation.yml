@@ -1,0 +1,35 @@
+---
+- name: Derive names for the PHP installation
+  ansible.builtin.include_tasks:
+    file: facts.yml
+
+- name: Install pinned PHP packages
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ php_package }}"
+    package_version: "{{ php_installation.version | string }}"
+    package_downgrade: "{{ php_effective.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  loop: "{{ php_pinned_packages }}"
+  loop_control:
+    loop_var: php_package
+
+- name: Install additional extensions
+  ansible.builtin.package:
+    name: "{{ php_extra_packages }}"
+    state: present
+  when: php_extra_packages | length > 0
+
+- name: Make this installation the default php command
+  ansible.builtin.include_tasks:
+    file: default.yml
+  when: php_installation.default | default(false) | bool
+
+- name: Start and enable PHP-FPM
+  ansible.builtin.service:
+    name: "{{ php_service }}"
+    state: started
+    enabled: true
+  when:
+    - php_want_fpm | bool
+    - not ansible_check_mode

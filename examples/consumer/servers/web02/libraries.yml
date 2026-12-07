@@ -1,0 +1,15 @@
+apache2:
+  version: "2.4"
+  modules: [rewrite, headers]
+  rollout_config_behavior:
+    - apache2ctl configtest
+    - systemctl reload apache2
+php:
+  vendor_repo: true
+  installations:
+    - version: "8.3"
+      extensions: [mysql, mbstring, xml, zip]
+      default: true
+  rollout_config_behavior:
+    - php-fpm8.3 -t
+    - systemctl reload php8.3-fpm

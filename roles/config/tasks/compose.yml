@@ -1,0 +1,19 @@
+---
+- name: Validate Docker Compose settings
+  ansible.builtin.assert:
+    that:
+      - rollout.value.docker_compose_paths is defined
+      - rollout.value.docker_compose_paths is sequence
+      - rollout.value.docker_compose_paths is not string
+      - rollout.value.docker_compose_paths | length > 0
+      - rollout.value.docker_compose_rollout_behavior is sequence
+      - rollout.value.docker_compose_rollout_behavior is not string
+      - rollout.value.docker_compose_rollout_behavior | length > 0
+    fail_msg: "{{ rollout.key }}: docker_compose_paths and docker_compose_rollout_behavior must both be non-empty lists"
+
+- name: Roll out compose projects per path
+  ansible.builtin.include_tasks:
+    file: compose_path.yml
+  loop: "{{ rollout.value.docker_compose_paths }}"
+  loop_control:
+    loop_var: compose_path

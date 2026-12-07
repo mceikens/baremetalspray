@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: "MCEikens - Eike Drost <dialog@mceikens.de>"
+  description: kvstore
+  license: MIT
+  min_ansible_version: "2.16"
+dependencies: []

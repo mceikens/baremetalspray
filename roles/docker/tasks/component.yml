@@ -1,0 +1,15 @@
+---
+- name: "Install pinned package: {{ docker_component.package }}"
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ docker_component.package }}"
+    package_version: "{{ docker_component.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  when: docker_component.version | string | length > 0
+
+- name: "Install package: {{ docker_component.package }}"
+  ansible.builtin.package:
+    name: "{{ docker_component.package }}"
+    state: present
+  when: docker_component.version | string | length == 0

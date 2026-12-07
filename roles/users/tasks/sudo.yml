@@ -1,0 +1,12 @@
+---
+- name: Write the sudo rule
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ users_sudoers_prefix }}{{ users_name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: "{{ users_name }} ALL=({{ (users_spec.sudo if users_spec.sudo is mapping else {}).runas | default('ALL') }}) {{ 'NOPASSWD: ' if (users_spec.sudo if users_spec.sudo is mapping else {}).nopasswd | default(false) | bool else '' }}{{ (users_spec.sudo if users_spec.sudo is mapping else {}).commands | default(['ALL']) | join(', ') }}\n"
+  when:
+    - users_spec.state | default('present') == 'present'
+    - users_spec.sudo | default(false) | bool or users_spec.sudo | default(false) is mapping

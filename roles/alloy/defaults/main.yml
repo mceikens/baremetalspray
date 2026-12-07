@@ -1,0 +1,7 @@
+---
+alloy_apt_url: https://apt.grafana.com
+alloy_apt_key: https://apt.grafana.com/gpg-full.key
+alloy_dnf_url: https://rpm.grafana.com
+alloy_dnf_key: https://rpm.grafana.com/gpg.key
+alloy_package_names: [alloy]
+alloy_major_parts: 1

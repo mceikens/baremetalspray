@@ -1,0 +1,31 @@
+---
+- name: Derive names for the PHP installation
+  ansible.builtin.set_fact:
+    php_minor: "{{ php_installation.version | string | regex_replace('^([0-9]+\\.[0-9]+).*$', '\\1') }}"
+    php_is_apt: "{{ server_config.package_manager == 'apt' }}"
+    php_want_cli: "{{ php_installation.cli | default(true) | bool }}"
+    php_want_fpm: "{{ php_installation.fpm | default(true) | bool }}"
+
+- name: Derive package and path names
+  ansible.builtin.set_fact:
+    php_prefix: "{{ ('php' ~ php_minor ~ '-') if php_is_apt | bool else ('php' ~ (php_minor | replace('.', '')) ~ '-php-') }}"
+    php_conf_root: "{{ ('/etc/php/' ~ php_minor) if php_is_apt | bool else ('/etc/opt/remi/php' ~ (php_minor | replace('.', ''))) }}"
+    php_effective: "{{ library_config | dict2items | rejectattr('key', 'eq', 'installations') | items2dict | combine(php_installation) }}"
+
+- name: Map extension names for the package manager
+  ansible.builtin.set_fact:
+    php_extension_names: >-
+      {{ (php_installation.extensions | default([]) | unique | list) if php_is_apt | bool else
+         (php_installation.extensions | default([])
+          | map('regex_replace', '^(mysql|mysqli|pdo_mysql)$', 'mysqlnd')
+          | reject('in', php_dnf_builtin_extensions) | unique | list) }}
+
+- name: Derive package lists
+  ansible.builtin.set_fact:
+    php_service: "{{ php_prefix }}fpm"
+    php_core_package: "{{ php_prefix ~ ('fpm' if php_want_fpm | bool else 'cli') }}"
+    php_pinned_packages: >-
+      {{ (['common'] + (['cli'] if php_want_cli | bool else []) + (['fpm'] if php_want_fpm | bool else []) + php_extension_names)
+         | map('regex_replace', '^', php_prefix) | list }}
+    php_extra_packages: >-
+      {{ php_installation.extra_extensions | default([]) | map('regex_replace', '^', php_prefix) | list }}

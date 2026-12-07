@@ -1,13 +1,13 @@
 ---
-- name: Prepare Docker package versions
-  ansible.builtin.include_tasks: prepare.yml
-
-- name: Check configured Docker package versions
+- name: Check version and approvals per component
   ansible.builtin.include_role:
     name: mceikens.baremetalspray.package
     tasks_from: check
   vars:
-    package_names: "{{ docker_versioned_package_names }}"
+    package_names: ["{{ docker_component.package }}"]
     package_major_parts: "{{ docker_major_parts }}"
-  when:
-    - docker_versioned_package_names | length > 0
+    package_target_version: "{{ docker_component.version }}"
+  loop: "{{ docker_components | selectattr('version', 'ne', '') | list }}"
+  loop_control:
+    loop_var: docker_component
+    label: "{{ docker_component.package }}"

@@ -1,0 +1,3 @@
+---
+redis_package_names: [redis-server, redis]
+redis_major_parts: 1

@@ -1,0 +1,4 @@
+---
+- name: Install versions from libraries.yml
+  ansible.builtin.include_tasks:
+    file: main.yml

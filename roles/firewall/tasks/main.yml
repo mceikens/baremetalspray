@@ -1,0 +1,29 @@
+---
+- name: Validate firewall settings
+  ansible.builtin.assert:
+    that:
+      - firewall_backend in ['ufw', 'firewalld']
+      - (firewall_backend == 'ufw') == (server_config.package_manager == 'apt')
+      - "'iptables' not in server_libraries"
+      - firewall_rules is sequence
+      - firewall_rules is not string
+    fail_msg: "firewall: backend must be ufw (apt) or firewalld (dnf), rules must be a list, and iptables must not be listed as well"
+
+- name: Validate firewall rules
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.port is defined
+      - item.port | string is match('^[0-9]+([:-][0-9]+)?\Z')
+      - item.proto | default('') in ['', 'tcp', 'udp']
+      - item.source | default('') is match('^[0-9A-Fa-f:.]*(/[0-9]+)?\Z')
+      - item.action | default('allow') in (['allow', 'deny'] if firewall_backend == 'ufw' else ['allow'])
+      - firewall_backend == 'ufw' or item.proto is defined
+      - firewall_backend == 'ufw' or '-' in (item.port | string) or ':' not in (item.port | string)
+      - not (':' in (item.port | string) or '-' in (item.port | string)) or item.proto is defined
+    fail_msg: "Invalid firewall rule {{ item }}: needs port, optional proto (required for ranges and firewalld), source, action"
+  loop: "{{ firewall_rules }}"
+
+- name: Configure firewall
+  ansible.builtin.include_tasks:
+    file: "{{ firewall_backend }}.yml"

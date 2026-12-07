@@ -1,0 +1,7 @@
+---
+- name: Provision users and permissions
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.provision
+    tasks_from: kv
+  vars:
+    provision_engine: redis

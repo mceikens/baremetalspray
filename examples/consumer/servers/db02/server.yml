@@ -1,0 +1,4 @@
+os:
+  distribution: Ubuntu
+  version: "24.04"
+package_manager: apt

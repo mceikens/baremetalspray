@@ -1,0 +1,12 @@
+---
+- name: Validate PHP installations
+  ansible.builtin.include_tasks:
+    file: validate.yml
+
+- name: Check version and approvals per installation
+  ansible.builtin.include_tasks:
+    file: installation_check.yml
+  loop: "{{ library_config.installations }}"
+  loop_control:
+    loop_var: php_installation
+    label: "{{ php_installation.version }}"

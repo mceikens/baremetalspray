@@ -8,3 +8,11 @@ orgaKey:
       ansible_host: 192.0.2.20
       ansible_user: root
       ansible_ssh_private_key_file: ~/.ssh/id_rsa
+    web02:
+      ansible_host: 192.0.2.11
+      ansible_user: root
+      ansible_ssh_private_key_file: ~/.ssh/id_rsa
+    db02:
+      ansible_host: 192.0.2.21
+      ansible_user: root
+      ansible_ssh_private_key_file: ~/.ssh/id_rsa

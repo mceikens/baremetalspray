@@ -1,0 +1,24 @@
+databases:
+  shop: {}
+
+users:
+  postgres:
+    password:
+      environmentData: PG_ADMIN_PASSWORD
+  shop_app:
+    password:
+      environmentData: SHOP_DB_PASSWORD
+
+permissions:
+  shop_app:
+    shop:
+      permissions:
+        - CONNECT
+        - SELECT
+        - INSERT
+        - UPDATE
+        - DELETE
+
+behavior:
+  remove_databases: true
+  remove_users: true

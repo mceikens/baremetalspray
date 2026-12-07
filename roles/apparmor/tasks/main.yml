@@ -1,0 +1,36 @@
+---
+- name: Validate AppArmor settings
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - apparmor_profiles is mapping
+      - apparmor_profiles.values() | difference(apparmor_tools.keys()) | length == 0
+    fail_msg: "apparmor: only for Debian/Ubuntu; profiles must map a profile name to enforce, complain or disable"
+
+- name: Install AppArmor
+  ansible.builtin.apt:
+    name: [apparmor, apparmor-utils]
+    state: present
+
+- name: Start and enable AppArmor
+  ansible.builtin.service:
+    name: apparmor
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+
+- name: Read profile modes
+  ansible.builtin.command:
+    argv: [aa-status, --json]
+  register: apparmor_status
+  changed_when: false
+  check_mode: false
+  when: apparmor_profiles | length > 0
+
+- name: Set profile modes
+  ansible.builtin.command:
+    argv: ["{{ apparmor_tools[item.value] }}", "{{ item.key }}"]
+  loop: "{{ apparmor_profiles | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}: {{ item.value }}"
+  when: (apparmor_status.stdout | from_json).profiles[item.key] | default('disable') != item.value

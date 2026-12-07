@@ -1,0 +1,8 @@
+---
+- name: Set up Redis dnf repository
+  ansible.builtin.yum_repository:
+    name: redis
+    description: Redis
+    baseurl: "https://packages.redis.io/rpm/rockylinux{{ ansible_facts['distribution_major_version'] }}"
+    gpgcheck: true
+    gpgkey: https://packages.redis.io/gpg

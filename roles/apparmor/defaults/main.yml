@@ -1,0 +1,3 @@
+---
+apparmor_tools: {enforce: aa-enforce, complain: aa-complain, disable: aa-disable}
+apparmor_profiles: "{{ library_config.profiles | default({}) }}"

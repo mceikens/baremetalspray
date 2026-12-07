@@ -1,0 +1,29 @@
+---
+- name: Set up the official PostgreSQL repository
+  ansible.builtin.include_tasks:
+    file: "repo_{{ 'apt' if server_config.package_manager == 'apt' else 'dnf' }}.yml"
+  when: postgresql_vendor | bool
+
+- name: Install PostgreSQL on apt based systems
+  ansible.builtin.include_role:
+    name: mceikens.baremetalspray.package
+  vars:
+    package_name: "{{ postgresql_package }}"
+    package_version: "{{ library_config.version }}"
+    package_downgrade: "{{ library_config.allow_downgrade | default(downgrade_default | default(false)) | bool }}"
+  loop: ["postgresql-{{ postgresql_major }}", "postgresql-client-{{ postgresql_major }}"]
+  loop_control:
+    loop_var: postgresql_package
+  when: server_config.package_manager == 'apt'
+
+- name: Install PostgreSQL on dnf based systems
+  ansible.builtin.include_tasks:
+    file: install_dnf.yml
+  when: server_config.package_manager != 'apt'
+
+- name: Start and enable PostgreSQL
+  ansible.builtin.service:
+    name: "{{ 'postgresql' if server_config.package_manager == 'apt' else postgresql_service }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode
