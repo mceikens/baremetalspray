@@ -3,6 +3,8 @@
   ansible.builtin.copy:
     src: "{{ config_data_dir }}/"
     dest: /
+  become: "{{ config_become }}"
+  become_user: "{{ config_become_user }}"
   register: config_copy
 
 - name: Remember change status

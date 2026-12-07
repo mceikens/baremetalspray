@@ -2,3 +2,5 @@ os:
   distribution: Ubuntu
   version: "24.04"
 package_manager: apt
+config_become: false
+config_become_user: root

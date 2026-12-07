@@ -1,7 +1,6 @@
 ---
 - name: Roll out server configuration
   hosts: "{{ target_hosts | default('all') }}"
-  become: true
   gather_facts: false
 
   vars:
@@ -18,6 +17,11 @@
       ansible.builtin.include_vars:
         file: "{{ server_dir }}/libraries.yml"
         name: server_libraries
+
+    - name: Configure privilege escalation
+      ansible.builtin.set_fact:
+        config_become: "{{ server_config.become | default(false) | bool }}"
+        config_become_user: "{{ server_config.become_user | default('root') }}"
 
     - name: Roll out configuration
       ansible.builtin.include_role:

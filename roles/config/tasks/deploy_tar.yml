@@ -70,6 +70,8 @@
       ansible.builtin.tempfile:
         state: directory
         prefix: baremetalspray.
+      become: "{{ config_become }}"
+      become_user: "{{ config_become_user }}"
       register: config_remote_tmp
       changed_when: false
 
@@ -121,6 +123,8 @@
       ansible.builtin.file:
         path: "{{ config_remote_tmp.path }}"
         state: absent
+      become: "{{ config_become }}"
+      become_user: "{{ config_become_user }}"
       when: config_remote_tmp.path is defined
       changed_when: false
 
