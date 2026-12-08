@@ -33,7 +33,9 @@
   loop_control:
     loop_var: rollout
     label: "{{ rollout.key }}"
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - not (config_files_only | bool)
 
 - name: Roll out Docker Compose projects
   ansible.builtin.include_tasks:
@@ -42,4 +44,6 @@
   loop_control:
     loop_var: rollout
     label: "{{ rollout.key }}"
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - not (config_files_only | bool)

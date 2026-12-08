@@ -6,3 +6,4 @@ config_force_rollout: false
 config_compose_depth: 2
 config_compose_validate: true
 config_compose_force_rollout: false
+config_files_only: "{{ server_config.files_only | default(false) }}"

@@ -138,7 +138,7 @@
           find "$managed" -depth -type d -empty -delete
         fi
         {% endfor %}
-      loop: "{{ server_libraries | dict2items }}"
+      loop: "{{ (server_libraries | dict2items) or [{'key': 'files-only', 'value': {}}] }}"
       loop_control:
         loop_var: rollout
         label: "{{ rollout.key }}"

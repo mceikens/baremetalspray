@@ -6,6 +6,7 @@
   vars:
     servers_dir: "{{ inventory_dir }}/servers"
     server_dir: "{{ servers_dir }}/{{ inventory_hostname }}"
+    server_libraries: {}
 
   tasks:
     - name: Load server.yml
@@ -17,6 +18,7 @@
       ansible.builtin.include_vars:
         file: "{{ server_dir }}/libraries.yml"
         name: server_libraries
+      when: (server_dir ~ '/libraries.yml') is file
 
     - name: Configure privilege escalation
       ansible.builtin.set_fact:
